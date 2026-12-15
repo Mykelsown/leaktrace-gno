@@ -9,8 +9,17 @@ Companies send the same customer file to delivery firms, credit bureaus and AI v
 - Realm: [`gno.land/r/g1mnp6f8vyn2djjr4wnxp9q222v2rp54uy3t9dur/leaktrace`](https://onyx.testnets.gno.land/r/g1mnp6f8vyn2djjr4wnxp9q222v2rp54uy3t9dur/leaktrace)
 - Demo dataset: [Lagos loan applicants Q4](https://onyx.testnets.gno.land/r/g1mnp6f8vyn2djjr4wnxp9q222v2rp54uy3t9dur/leaktrace:dataset/0)
 - Demo leak report: [Report 0](https://onyx.testnets.gno.land/r/g1mnp6f8vyn2djjr4wnxp9q222v2rp54uy3t9dur/leaktrace:report/0), traced to Courier Co, 4 of 5 canaries, checked on-chain
+- Partner flow with a real second wallet: [Report 1](https://onyx.testnets.gno.land/r/g1mnp6f8vyn2djjr4wnxp9q222v2rp54uy3t9dur/leaktrace:report/1), traced to Swift Logistics (license 2). The partner signed for its copy on-chain and posted a reply to the report.
 
-`sample-data/demo-leak.csv` is the leaked copy behind that report: renamed columns, no header, reformatted phones, rows dropped. `scripts/onyx-deploy.sh` deploys the realm and creates this demo data.
+`sample-data/demo-leak.csv` is the leaked copy behind Report 0: renamed columns, no header, reformatted phones, rows dropped. `scripts/onyx-deploy.sh` deploys the realm and creates this demo data.
+
+`scripts/onyx-partner-demo.sh` runs the partner side with a second key:
+
+1. Create the partner key in your own terminal and write the mnemonic down offline: `gnokey add partner`
+2. Start the AI service against Onyx (see DEPLOY.md section 8).
+3. Run `./scripts/onyx-partner-demo.sh`. It asks for both key passwords, funds the partner with 50 GNOT from the owner if needed, issues the license, has the partner sign for its copy, leaks and traces the copy, files the report, and posts the partner's reply.
+
+`sample-data/partner-copy.csv` and `sample-data/partner-leak.csv` are the partner's copy and the leaked file behind Report 1.
 
 ## How it works
 
