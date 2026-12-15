@@ -1,0 +1,16 @@
+customer_id,full_name,email,city,plan,monthly_spend_ngn,signup_date
+C-1001,Adaeze Nwankwo,adaeze.nwankwo@example.com,Lagos,Pro,45000,2025-02-11
+C-1002,Babatunde Oyelaran,b.oyelaran@example.com,Ibadan,Basic,12000,2025-03-02
+C-1003,Chinonso Eze,chinonso.eze@example.com,Enugu,Pro,47500,2025-03-19
+C-1004,Damilola Akande,dami.akande@example.com,Lagos,Enterprise,210000,2025-04-07
+C-1005,Emeka Obi,emeka.obi@example.com,Abuja,Basic,9500,2025-04-22
+C-1006,Fatima Bello,fatima.bello@example.com,Kano,Pro,43000,2025-05-01
+C-1007,Gbenga Adeyemi,gbenga.adeyemi@example.com,Lagos,Basic,11000,2025-05-15
+C-1008,Halima Yusuf,halima.yusuf@example.com,Kaduna,Enterprise,185000,2025-06-03
+C-1009,Ifeanyi Okoro,ifeanyi.okoro@example.com,Port Harcourt,Pro,52000,2025-06-18
+C-1010,Jumoke Salami,jumoke.salami@example.com,Abeokuta,Basic,8000,2025-07-09
+C-1011,Kelechi Uche,kelechi.uche@example.com,Owerri,Pro,46000,2025-07-27
+C-1012,Lola Ogunbiyi,lola.ogunbiyi@example.com,Lagos,Enterprise,240000,2025-08-14
+C-1013,Musa Danjuma,musa.danjuma@example.com,Jos,Basic,10500,2025-09-02
+C-1014,Ngozi Chukwu,ngozi.chukwu@example.com,Asaba,Pro,49000,2025-09-21
+C-1015,Olumide Bankole,olumide.bankole@example.com,Lagos,Basic,12500,2025-10-05

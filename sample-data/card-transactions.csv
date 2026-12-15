@@ -1,0 +1,25 @@
+txn_id,customer_name,customer_email,merchant,category,amount_ngn,channel,city,timestamp,is_fraud
+TX-880100,Lola Ibe,lola.ibe@example.com,MTN,Airtime,95000,Web,Ibadan,2026-12-03T18:17:00,0
+TX-880113,Ikenna Garba,ikenna.garba@example.com,Total Energies,Fuel,2500,USSD,Kano,2026-12-03T17:11:00,0
+TX-880126,Kunle Ekwueme,kunle.ekwueme@example.com,Filmhouse,Entertainment,25000,Mobile app,Abeokuta,2026-12-03T16:33:00,0
+TX-880139,Kunle Ekwueme,kunle.ekwueme@example.com,Bolt,Transport,95000,Mobile app,Abuja,2026-12-04T13:00:00,0
+TX-880152,Kunle Ekwueme,kunle.ekwueme@example.com,Chicken Republic,Food,25000,Web,Lagos,2026-12-06T11:22:00,0
+TX-880165,Toyin Okonkwo,toyin.okonkwo@example.com,MTN,Airtime,2500,Mobile app,Port Harcourt,2026-12-10T15:36:00,0
+TX-880178,Ikenna Garba,ikenna.garba@example.com,Jumia,E-commerce,2500,Mobile app,Abuja,2026-12-07T11:06:00,0
+TX-880191,Ikenna Oladipo,ikenna.oladipo@example.com,Jumia,E-commerce,2500,Mobile app,Kano,2026-12-10T08:18:00,0
+TX-880204,Lola Ibe,lola.ibe@example.com,DSTV,Subscriptions,12000,POS,Lagos,2026-12-07T14:26:00,0
+TX-880217,Sani Ekwueme,sani.ekwueme@example.com,Bolt,Transport,7800,POS,Kano,2026-12-02T09:43:00,0
+TX-880230,Toyin Okonkwo,toyin.okonkwo@example.com,Chicken Republic,Food,18500,USSD,Lagos,2026-12-07T16:38:00,0
+TX-880243,Toyin Okonkwo,toyin.okonkwo@example.com,Filmhouse,Entertainment,25000,POS,Enugu,2026-12-09T14:24:00,0
+TX-880256,Ikenna Oladipo,ikenna.oladipo@example.com,Shoprite,Groceries,25000,POS,Kano,2026-12-06T15:46:00,0
+TX-880269,Kunle Garba,kunle.garba@example.com,Total Energies,Fuel,18500,POS,Enugu,2026-12-04T23:03:00,0
+TX-880282,Lola Ibe,lola.ibe@example.com,Bolt,Transport,2500,POS,Ibadan,2026-12-09T17:38:00,0
+TX-880295,Sani Ekwueme,sani.ekwueme@example.com,Total Energies,Fuel,180000,Web,Enugu,2026-12-07T18:24:00,0
+TX-880308,Kunle Okeke,kunle.okeke@example.com,MTN,Airtime,4200,Web,Lagos,2026-12-09T23:25:00,0
+TX-880321,Lola Ibe,lola.ibe@example.com,MTN,Airtime,1500,POS,Kano,2026-12-09T21:26:00,0
+TX-880334,Ikenna Oladipo,ikenna.oladipo@example.com,Jumia,E-commerce,180000,POS,Ibadan,2026-12-09T07:41:00,0
+TX-880347,Kunle Garba,kunle.garba@example.com,Chicken Republic,Food,95000,Mobile app,Lagos,2026-12-01T13:30:00,0
+TX-880360,Ebere Salami,ebere.salami@example.com,Jumia,E-commerce,25000,Mobile app,Port Harcourt,2026-12-09T14:21:00,0
+TX-880373,Ikenna Oladipo,ikenna.oladipo@example.com,Chicken Republic,Food,46000,USSD,Abeokuta,2026-12-10T15:12:00,0
+TX-880386,Kunle Okeke,kunle.okeke@example.com,Jumia,E-commerce,46000,POS,Enugu,2026-12-09T19:50:00,0
+TX-880399,Lola Ibe,lola.ibe@example.com,Bolt,Transport,12000,Mobile app,Kano,2026-12-03T09:57:00,0
