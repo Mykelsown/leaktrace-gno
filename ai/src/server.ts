@@ -50,7 +50,7 @@ export function createApp(vault = new Vault()) {
 
   type Handler = (req: IncomingMessage, params: string[], body: any) => Promise<unknown>;
   const routes: [string, RegExp, Handler][] = [
-    ["GET", /^\/api\/health$/, async () => ({ ok: true, ai: aiMode(), model: aiMode() === "claude" ? MODEL : null, chain: cfg })],
+    ["GET", /^\/api\/health$/, async () => ({ ok: true, vault: vault.storage, ai: aiMode(), model: aiMode() === "claude" ? MODEL : null, chain: cfg })],
 
     ["GET", /^\/api\/chain\/state$/, async () => fetchState(cfg)],
 
