@@ -1,0 +1,276 @@
+// LeakTrace AI service: the data owner's private back office.
+// It keeps the vault (master files, canaries, salts), builds partner copies,
+// runs the matcher and the internet scan, and drafts reports. All signing
+// happens in the owner's Adena wallet in the browser, never here.
+
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { join } from "node:path";
+import { parseCsv, toCsv } from "./csv.js";
+import { sha256Hex, newSalt, computeCommitment } from "./hash.js";
+import { profileTable, generateCanaries, buildPartnerCopy } from "./canary.js";
+import { matchLeak, heuristicMapper, type ColumnMapper } from "./matcher.js";
+import { aiMode, claudeMapper, MODEL } from "./llm.js";
+import { chainConfig, fetchState, type ChainState } from "./gno.js";
+import { Vault, type VaultDataset, type VaultLicense } from "./vault.js";
+import { scanInternet, githubSource, pasteFeedSource, webSource } from "./search.js";
+import { draftReport } from "./investigator.js";
+
+const PORT = Number(process.env.PORT || 8787);
+const TOKEN = process.env.LEAKTRACE_TOKEN || "";
+const CANARY_DOMAIN = process.env.CANARY_EMAIL_DOMAIN || "";
+const MAX_BODY = 20 * 1024 * 1024;
+
+export function createApp(vault = new Vault()) {
+  const mapper = (): ColumnMapper => (aiMode() === "claude" ? claudeMapper : heuristicMapper);
+  const cfg = chainConfig();
+
+  async function stateOrNull(): Promise<ChainState | null> {
+    try {
+      return await fetchState(cfg);
+    } catch {
+      return null;
+    }
+  }
+
+  const publicDataset = (d: VaultDataset) => ({
+    ...d,
+    licenses: vault.licenses(d.id).map(publicLicense),
+  });
+  const publicLicense = (l: VaultLicense) => ({
+    id: l.id,
+    datasetId: l.datasetId,
+    chainLicenseId: l.chainLicenseId,
+    partner: l.partner,
+    label: l.label,
+    commitment: l.commitment,
+    copyHash: l.copyHash,
+    canaryCount: l.canaries.length,
+    createdAt: l.createdAt,
+  });
+
+  type Handler = (req: IncomingMessage, params: string[], body: any) => Promise<unknown>;
+  const routes: [string, RegExp, Handler][] = [
+    ["GET", /^\/api\/health$/, async () => ({ ok: true, ai: aiMode(), model: aiMode() === "claude" ? MODEL : null, chain: cfg })],
+
+    ["GET", /^\/api\/chain\/state$/, async () => fetchState(cfg)],
+
+    ["GET", /^\/api\/datasets$/, async () => vault.datasets().map(publicDataset)],
+
+    // Upload a master file. Returns the hash to register on-chain.
+    ["POST", /^\/api\/datasets$/, async (_r, _p, body) => {
+      const name = String(body.name ?? "").trim();
+      const csv = String(body.csv ?? "");
+      if (!name || name.length > 80) throw httpError(400, "name must be 1 to 80 characters");
+      const t = parseCsv(csv);
+      if (t.header.length < 2 || t.rows.length < 1) throw httpError(400, "csv needs a header and at least one row");
+      const id = vault.newId();
+      const d: VaultDataset = {
+        id,
+        chainDatasetId: null,
+        name,
+        dataHash: sha256Hex(csv),
+        rows: t.rows.length,
+        file: vault.writeFile(`${id}-master.csv`, csv),
+        profile: profileTable(t, CANARY_DOMAIN),
+        createdAt: new Date().toISOString(),
+      };
+      vault.addDataset(d);
+      return publicDataset(d);
+    }],
+
+    // After RegisterDataset is confirmed, remember the on-chain id.
+    ["POST", /^\/api\/datasets\/([\w-]+)\/link$/, async (_r, [id], body) => {
+      const chainId = Number(body.chainDatasetId);
+      if (!Number.isInteger(chainId) || chainId < 0) throw httpError(400, "chainDatasetId must be a whole number");
+      const state = await stateOrNull();
+      const d = vault.dataset(id);
+      if (!d) throw httpError(404, "dataset not found");
+      const onChain = state?.datasets.find((x) => x.id === chainId);
+      if (state && (!onChain || onChain.dataHash !== d.dataHash)) {
+        throw httpError(409, "that on-chain dataset does not have this file's hash");
+      }
+      return publicDataset(vault.updateDataset(id, { chainDatasetId: chainId }));
+    }],
+
+    // Make a partner's canaries and copy. Returns the commitment to sign.
+    ["POST", /^\/api\/datasets\/([\w-]+)\/licenses$/, async (_r, [id], body) => {
+      const d = vault.dataset(id);
+      if (!d) throw httpError(404, "dataset not found");
+      const partner = String(body.partner ?? "").trim();
+      const label = String(body.label ?? "").trim();
+      const count = Math.min(16, Math.max(2, Number(body.canaries ?? 5) || 5));
+      if (!/^g1[0-9a-z]{38}$/.test(partner)) throw httpError(400, "partner must be a g1... address");
+      if (!label || label.length > 80) throw httpError(400, "label must be 1 to 80 characters");
+
+      const master = parseCsv(vault.readFile(d.file));
+      const salt = newSalt();
+      const avoid = new Set(vault.licenses().flatMap((l) => l.digests));
+      const canaries = generateCanaries(master, { count, seed: salt, canaryDomain: CANARY_DOMAIN, avoid });
+      const digests = canaries.map((c) => c.digest);
+      const copy = toCsv(buildPartnerCopy(master, canaries, salt));
+      const lid = vault.newId();
+      const l: VaultLicense = {
+        id: lid,
+        datasetId: d.id,
+        chainLicenseId: null,
+        partner,
+        label,
+        salt,
+        canaries,
+        digests,
+        commitment: computeCommitment(salt, digests),
+        copyHash: sha256Hex(copy),
+        copyFile: vault.writeFile(`${d.id}-${lid}-copy.csv`, copy),
+        createdAt: new Date().toISOString(),
+      };
+      vault.addLicense(l);
+      return publicLicense(l);
+    }],
+
+    ["POST", /^\/api\/licenses\/([\w-]+)\/link$/, async (_r, [id], body) => {
+      const chainId = Number(body.chainLicenseId);
+      if (!Number.isInteger(chainId) || chainId < 0) throw httpError(400, "chainLicenseId must be a whole number");
+      const l = vault.license(id);
+      if (!l) throw httpError(404, "license not found");
+      const state = await stateOrNull();
+      const onChain = state?.licenses.find((x) => x.id === chainId);
+      if (state && (!onChain || onChain.commitment !== l.commitment)) {
+        throw httpError(409, "that on-chain license does not carry this commitment");
+      }
+      return publicLicense(vault.updateLicense(id, { chainLicenseId: chainId }));
+    }],
+
+    // Trace an uploaded leaked file.
+    ["POST", /^\/api\/datasets\/([\w-]+)\/match$/, async (_r, [id], body) => {
+      const d = vault.dataset(id);
+      if (!d) throw httpError(404, "dataset not found");
+      const csv = String(body.csv ?? "");
+      if (!csv.trim()) throw httpError(400, "csv is empty");
+      const licenses = vault.licenses(d.id);
+      const result = await matchLeak(
+        parseCsv(csv),
+        d.profile,
+        licenses.map((l) => ({ key: l.id, licenseId: l.chainLicenseId ?? -1, label: l.label, canaries: l.canaries })),
+        mapper(),
+      );
+      // the browser hashes the file's raw bytes; prefer that over the decoded text
+      const evidenceHash = /^[0-9a-f]{64}$/i.test(String(body.evidenceHash ?? ""))
+        ? String(body.evidenceHash).toLowerCase()
+        : sha256Hex(csv);
+      let draft = null;
+      let reveal = null;
+      if (result.best) {
+        const lic = vault.license(result.best.key!)!;
+        reveal = { salt: lic.salt, digests: lic.digests.join(",") };
+        draft = await draftReport({
+          state: await stateOrNull(),
+          match: result.best,
+          evidenceHash,
+          source: String(body.source ?? ""),
+          rowsScanned: result.rowsScanned,
+          datasetName: d.name,
+        });
+      }
+      return { ...result, evidenceHash, reveal, draft };
+    }],
+
+    // "Confirm data leak from internet"
+    ["POST", /^\/api\/datasets\/([\w-]+)\/scan$/, async (_r, [id]) => {
+      const d = vault.dataset(id);
+      if (!d) throw httpError(404, "dataset not found");
+      const sources = [webSource, githubSource, pasteFeedSource(join(vault.dir, "paste-feed"))];
+      const result = await scanInternet(vault, d, sources, mapper());
+      const top = result.evidence[0];
+      let draft = null;
+      let reveal = null;
+      if (top && top.match.confidence >= 70 && top.match.key) {
+        const lic = vault.license(top.match.key)!;
+        reveal = { salt: lic.salt, digests: lic.digests.join(",") };
+        draft = await draftReport({
+          state: await stateOrNull(),
+          match: top.match,
+          evidenceHash: top.evidenceHash,
+          source: top.url,
+          rowsScanned: 0,
+          datasetName: d.name,
+        });
+      }
+      return { ...result, reveal, draft };
+    }],
+
+    // Webhook for mail arriving at canary addresses (point your mail
+    // provider's inbound webhook here).
+    ["POST", /^\/api\/inbox$/, async (_r, _p, body) => {
+      const m = { to: String(body.to ?? ""), from: String(body.from ?? ""), subject: String(body.subject ?? "").slice(0, 200), receivedAt: new Date().toISOString() };
+      if (!m.to.includes("@")) throw httpError(400, "to must be an email address");
+      vault.addInbox(m);
+      return { ok: true };
+    }],
+  ];
+
+  return async function handle(req: IncomingMessage, res: ServerResponse) {
+    res.setHeader("access-control-allow-origin", process.env.CORS_ORIGIN || "*");
+    res.setHeader("access-control-allow-headers", "content-type, authorization");
+    if (req.method === "OPTIONS") return void res.writeHead(204).end();
+
+    const url = new URL(req.url ?? "/", "http://x");
+    try {
+      if (TOKEN && url.pathname !== "/api/health" && req.headers.authorization !== `Bearer ${TOKEN}`) {
+        throw httpError(401, "missing or wrong token");
+      }
+      // partner copy download
+      const copy = url.pathname.match(/^\/api\/licenses\/([\w-]+)\/copy\.csv$/);
+      if (req.method === "GET" && copy) {
+        const l = vault.license(copy[1]);
+        if (!l) throw httpError(404, "license not found");
+        res.writeHead(200, {
+          "content-type": "text/csv",
+          "content-disposition": `attachment; filename="${l.label.replace(/[^\w-]+/g, "_")}-copy.csv"`,
+        });
+        return void res.end(vault.readFile(l.copyFile));
+      }
+      for (const [method, re, h] of routes) {
+        const m = url.pathname.match(re);
+        if (!m || req.method !== method) continue;
+        const body = method === "POST" ? await readJson(req) : {};
+        const out = await h(req, m.slice(1), body);
+        res.writeHead(200, { "content-type": "application/json" });
+        return void res.end(JSON.stringify(out));
+      }
+      throw httpError(404, "not found");
+    } catch (err) {
+      const e = err as Error & { status?: number };
+      const status = e.status ?? 500;
+      if (status >= 500) console.error(e);
+      res.writeHead(status, { "content-type": "application/json" });
+      res.end(JSON.stringify({ error: e.message }));
+    }
+  };
+}
+
+function httpError(status: number, message: string) {
+  return Object.assign(new Error(message), { status });
+}
+
+async function readJson(req: IncomingMessage): Promise<any> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const c of req) {
+    size += (c as Buffer).length;
+    if (size > MAX_BODY) throw httpError(413, "file too large (20 MB max)");
+    chunks.push(c as Buffer);
+  }
+  if (!size) return {};
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  } catch {
+    throw httpError(400, "body must be JSON");
+  }
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  createServer(createApp()).listen(PORT, () => {
+    const c = chainConfig();
+    console.log(`LeakTrace AI service on http://localhost:${PORT}  (ai: ${aiMode()}, chain: ${c.chainId} ${c.rpc}, realm: ${c.pkgPath})`);
+  });
+}
