@@ -5,7 +5,7 @@ package z1leakflow
 import (
 	"testing"
 
-	"gno.land/r/mykelsown/leaktrace"
+	"gno.land/r/g1mnp6f8vyn2djjr4wnxp9q222v2rp54uy3t9dur/leaktrace"
 )
 
 const (

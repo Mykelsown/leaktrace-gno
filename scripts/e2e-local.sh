@@ -12,7 +12,7 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 H=${GNOKEY_HOME:-$HOME/.config/gno}
 R=${GNO_RPC:-127.0.0.1:26657}
-P=${GNO_PKGPATH:-gno.land/r/mykelsown/leaktrace}
+P=${GNO_PKGPATH:-gno.land/r/g1mnp6f8vyn2djjr4wnxp9q222v2rp54uy3t9dur/leaktrace}
 AI=${AI_URL:-http://localhost:8787}
 DATA=${LEAKTRACE_DATA:-$ROOT/ai/data}
 FLAGS=(-gas-fee 1000000ugnot -gas-wanted 50000000 -broadcast -chainid "${GNO_CHAIN_ID:-dev}" -remote "$R" -home "$H" -insecure-password-stdin)

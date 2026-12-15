@@ -6,7 +6,7 @@ export type ChainConfig = { rpc: string; pkgPath: string; chainId: string };
 export function chainConfig(): ChainConfig {
   return {
     rpc: (process.env.GNO_RPC || "http://127.0.0.1:26657").replace(/\/$/, ""),
-    pkgPath: process.env.GNO_PKGPATH || "gno.land/r/mykelsown/leaktrace",
+    pkgPath: process.env.GNO_PKGPATH || "gno.land/r/g1mnp6f8vyn2djjr4wnxp9q222v2rp54uy3t9dur/leaktrace",
     chainId: process.env.GNO_CHAIN_ID || "dev",
   };
 }
