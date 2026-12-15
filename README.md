@@ -4,6 +4,14 @@ Share data with partners. If it leaks, prove who leaked it.
 
 Companies send the same customer file to delivery firms, credit bureaus and AI vendors. When that file shows up for sale online, every partner says "not us", and there is no way to prove otherwise. I built LeakTrace to settle that question with evidence nobody can delete.
 
+## Live on the Gno.land testnet (Onyx)
+
+- Realm: [`gno.land/r/g1mnp6f8vyn2djjr4wnxp9q222v2rp54uy3t9dur/leaktrace`](https://onyx.testnets.gno.land/r/g1mnp6f8vyn2djjr4wnxp9q222v2rp54uy3t9dur/leaktrace)
+- Demo dataset: [Lagos loan applicants Q4](https://onyx.testnets.gno.land/r/g1mnp6f8vyn2djjr4wnxp9q222v2rp54uy3t9dur/leaktrace:dataset/0)
+- Demo leak report: [Report 0](https://onyx.testnets.gno.land/r/g1mnp6f8vyn2djjr4wnxp9q222v2rp54uy3t9dur/leaktrace:report/0), traced to Courier Co, 4 of 5 canaries, checked on-chain
+
+`sample-data/demo-leak.csv` is the leaked copy behind that report: renamed columns, no header, reformatted phones, rows dropped. `scripts/onyx-deploy.sh` deploys the realm and creates this demo data.
+
 ## How it works
 
 1. **Register a dataset.** The owner records the sha256 hash of the clean master file on-chain.
