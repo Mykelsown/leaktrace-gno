@@ -6,6 +6,7 @@ Companies send the same customer file to delivery firms, credit bureaus and AI v
 
 ## Live on the Gno.land testnet (Onyx)
 
+- Live app: [leaktrace-1.netlify.app](https://leaktrace-1.netlify.app/) (connect Adena on the Onyx network). The AI service runs on Render with its vault in Postgres.
 - Realm: [`gno.land/r/g1mnp6f8vyn2djjr4wnxp9q222v2rp54uy3t9dur/leaktrace`](https://onyx.testnets.gno.land/r/g1mnp6f8vyn2djjr4wnxp9q222v2rp54uy3t9dur/leaktrace)
 - Demo dataset: [Lagos loan applicants Q4](https://onyx.testnets.gno.land/r/g1mnp6f8vyn2djjr4wnxp9q222v2rp54uy3t9dur/leaktrace:dataset/0)
 - Demo leak report: [Report 0](https://onyx.testnets.gno.land/r/g1mnp6f8vyn2djjr4wnxp9q222v2rp54uy3t9dur/leaktrace:report/0), traced to Courier Co, 4 of 5 canaries, checked on-chain
