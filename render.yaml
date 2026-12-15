@@ -1,6 +1,8 @@
 # Render blueprint for the AI service (New > Blueprint, pick this repo).
-# The free plan's disk is wiped on restart, so the service starts from the
-# demo seed in ai/seed (dataset 0 with the Courier Co and Swift Logistics licenses).
+# The vault (salts, canaries, partner copies) is kept in Postgres via
+# DATABASE_URL (a Neon connection string, set in the Render dashboard), so it
+# survives restarts. On the first start it is filled from ai/seed: dataset 0
+# with the Courier Co and Swift Logistics licenses.
 services:
   - type: web
     name: leaktrace-ai
@@ -25,3 +27,5 @@ services:
         value: ./seed
       - key: LEAKTRACE_AI
         value: mock
+      - key: DATABASE_URL
+        sync: false

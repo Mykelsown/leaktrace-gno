@@ -234,6 +234,7 @@ export function createApp(vault = new Vault()) {
         if (!m || req.method !== method) continue;
         const body = method === "POST" ? await readJson(req) : {};
         const out = await h(req, m.slice(1), body);
+        await vault.flush();
         res.writeHead(200, { "content-type": "application/json" });
         return void res.end(JSON.stringify(out));
       }
@@ -269,8 +270,9 @@ async function readJson(req: IncomingMessage): Promise<any> {
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  createServer(createApp()).listen(PORT, () => {
+  const vault = await Vault.open();
+  createServer(createApp(vault)).listen(PORT, () => {
     const c = chainConfig();
-    console.log(`LeakTrace AI service on http://localhost:${PORT}  (ai: ${aiMode()}, chain: ${c.chainId} ${c.rpc}, realm: ${c.pkgPath})`);
+    console.log(`LeakTrace AI service on http://localhost:${PORT}  (vault: ${vault.storage}, ai: ${aiMode()}, chain: ${c.chainId} ${c.rpc}, realm: ${c.pkgPath})`);
   });
 }

@@ -11,10 +11,12 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
     "typescript": "^7.0.2"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.21.0",
+    "pg": "^8.23.1",
     "tsx": "^4.23.16",
     "zod": "^4.6.7"
   }

@@ -2,10 +2,11 @@
 // license's secret salt and canaries. None of this goes on-chain; the realm
 // only ever sees hashes and, at report time, the revealed digests.
 
-import { mkdirSync, readFileSync, writeFileSync, existsSync, renameSync, cpSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, writeFileSync, existsSync, renameSync, cpSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 import type { Canary, ColumnProfile } from "./canary.js";
+import { PgStore } from "./store.js";
 
 export type VaultLicense = {
   id: string;
@@ -40,6 +41,48 @@ type VaultData = { datasets: VaultDataset[]; licenses: VaultLicense[]; inbox: In
 export class Vault {
   readonly dir: string;
   private data: VaultData;
+  // With DATABASE_URL set, the vault lives in Postgres (e.g. Neon) and the
+  // disk is only a cache. Writes are queued and awaited by flush().
+  private db: PgStore | null = null;
+  private files = new Map<string, string>();
+  private pending: Promise<void> = Promise.resolve();
+
+  // Opens the vault, from Postgres when DATABASE_URL is set.
+  static async open(dir?: string, url = process.env.DATABASE_URL): Promise<Vault> {
+    const v = new Vault(dir);
+    if (url) await v.useDatabase(new PgStore(url));
+    return v;
+  }
+
+  private async useDatabase(db: PgStore) {
+    await db.init();
+    let rows = await db.all();
+    if (!rows.has("vault")) {
+      // first start: import whatever is on disk (the seed or a local vault)
+      rows = new Map([["vault", JSON.stringify(this.data)]]);
+      const fdir = join(this.dir, "files");
+      for (const f of readdirSync(fdir)) rows.set("file:" + f, readFileSync(join(fdir, f), "utf8"));
+      for (const [k, v] of rows) await db.put(k, v);
+    }
+    this.data = JSON.parse(rows.get("vault")!);
+    this.data.inbox ??= [];
+    for (const [k, v] of rows) if (k.startsWith("file:")) this.files.set(k.slice(5), v);
+    this.db = db;
+  }
+
+  private queue(key: string, value: string) {
+    const db = this.db!;
+    this.pending = this.pending.then(() => db.put(key, value));
+  }
+
+  // Waits until every write so far is stored.
+  async flush() {
+    await this.pending;
+  }
+
+  get storage() {
+    return this.db ? "postgres" : "disk";
+  }
 
   constructor(dir = process.env.LEAKTRACE_DATA || "./data") {
     this.dir = resolve(dir);
@@ -53,6 +96,7 @@ export class Vault {
   }
 
   private save() {
+    if (this.db) return this.queue("vault", JSON.stringify(this.data));
     const f = join(this.dir, "vault.json");
     writeFileSync(f + ".tmp", JSON.stringify(this.data, null, 2));
     renameSync(f + ".tmp", f);
@@ -64,11 +108,21 @@ export class Vault {
 
   writeFile(name: string, content: string): string {
     const safe = name.replace(/[^a-zA-Z0-9._-]/g, "_");
+    if (this.db) {
+      this.files.set(safe, content);
+      this.queue("file:" + safe, content);
+      return safe;
+    }
     writeFileSync(join(this.dir, "files", safe), content);
     return safe;
   }
 
   readFile(name: string): string {
+    if (this.db) {
+      const c = this.files.get(name);
+      if (c === undefined) throw new Error("file not found: " + name);
+      return c;
+    }
     return readFileSync(join(this.dir, "files", name), "utf8");
   }
 

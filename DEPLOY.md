@@ -105,6 +105,8 @@ Mainnet realm or package path: gno.land/r/<addr>/leaktrace
 
 The AI service holds the vault (salts and canaries). Run it where only the owner can reach it, set `LEAKTRACE_TOKEN`, and back up `ai/data/`. Losing the vault means old licenses can no longer be proven.
 
+On a host whose disk is wiped on restart (Render's free plan), set `DATABASE_URL` to a Postgres connection string, such as one from Neon's free tier. The vault is then stored in one table (`leaktrace_kv`) and survives restarts. On its first start the service fills the database from `LEAKTRACE_SEED` (`ai/seed`, the Onyx demo data). The live demo runs this way: the web app on Netlify (`netlify.toml`) and the AI service on Render (`render.yaml`) with Neon.
+
 ```bash
 cd ai
 GNO_RPC=https://rpc.onyx.testnets.gno.land:443 GNO_CHAIN_ID=onyx-1 \
