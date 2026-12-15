@@ -1,0 +1,27 @@
+# Render blueprint for the AI service (New > Blueprint, pick this repo).
+# The free plan's disk is wiped on restart, so the service starts from the
+# demo seed in ai/seed (dataset 0 with the Courier Co and Swift Logistics licenses).
+services:
+  - type: web
+    name: leaktrace-ai
+    runtime: node
+    plan: free
+    rootDir: ai
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: GNO_RPC
+        value: https://rpc.onyx.testnets.gno.land:443
+      - key: GNO_CHAIN_ID
+        value: onyx-1
+      - key: GNO_PKGPATH
+        value: gno.land/r/g1mnp6f8vyn2djjr4wnxp9q222v2rp54uy3t9dur/leaktrace
+      - key: LEAKTRACE_DATA
+        value: ./data
+      - key: LEAKTRACE_SEED
+        value: ./seed
+      - key: LEAKTRACE_AI
+        value: mock

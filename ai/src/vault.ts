@@ -2,7 +2,7 @@
 // license's secret salt and canaries. None of this goes on-chain; the realm
 // only ever sees hashes and, at report time, the revealed digests.
 
-import { mkdirSync, readFileSync, writeFileSync, existsSync, renameSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync, existsSync, renameSync, cpSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 import type { Canary, ColumnProfile } from "./canary.js";
@@ -45,6 +45,9 @@ export class Vault {
     this.dir = resolve(dir);
     mkdirSync(join(this.dir, "files"), { recursive: true });
     const f = join(this.dir, "vault.json");
+    // A host with a throwaway disk starts from the demo seed (LEAKTRACE_SEED=./seed).
+    const seed = process.env.LEAKTRACE_SEED;
+    if (!existsSync(f) && seed && existsSync(join(seed, "vault.json"))) cpSync(seed, this.dir, { recursive: true });
     this.data = existsSync(f) ? JSON.parse(readFileSync(f, "utf8")) : { datasets: [], licenses: [], inbox: [] };
     this.data.inbox ??= [];
   }

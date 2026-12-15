@@ -1,0 +1,21 @@
+applicant_id,full_name,email,phone,city,monthly_income_ngn,loan_amount_ngn,tenure_months,employment,applied_on
+LA-20431,Hauwa Lawal,hauwa.lawal@example.com,08039430815,Abuja,500000,4000000,18,Contract,2026-11-18
+LA-20438,Nkechi Babatunde,nkechi.babatunde@example.com,08038400346,Port Harcourt,150000,4100000,3,Salaried,2026-10-27
+LA-20445,Hauwa Ekwueme,hauwa.ekwueme@example.com,08031192750,Abeokuta,1225000,2200000,6,Contract,2026-10-12
+LA-20452,Chioma Salami,chioma.salami@example.com,08039616569,Abuja,1300000,2350000,3,Business owner,2026-10-15
+LA-20459,Emeka Ajayi,emeka.ajayi@example.com,08036184138,Lagos,1500000,4700000,9,Business owner,2026-10-14
+LA-20466,Uche Salami,uche.salami@example.com,08039362688,Abuja,825000,3400000,18,Contract,2026-10-17
+LA-20473,Obinna Usman,obinna.usman@example.com,08039039473,Lagos,1050000,1600000,6,Salaried,2026-11-17
+LA-20480,Lola Abubakar,lola.abubakar@example.com,08038204296,Abeokuta,375000,3250000,6,Salaried,2026-11-23
+LA-20487,Nnamdi Babatunde,nnamdi.babatunde@example.com,08035211189,Benin City,1200000,2150000,18,Contract,2026-10-14
+LA-20494,Ibrahim Afolabi,ibrahim.afolabi@example.com,08035513674,Lagos,200000,1150000,24,Contract,2026-11-16
+LA-20501,Chioma Garba,chioma.garba@example.com,08035363930,Abeokuta,875000,3450000,12,Contract,2026-11-22
+LA-20508,Kunle Afolabi,kunle.afolabi@example.com,08036312624,Abeokuta,1425000,800000,12,Business owner,2026-10-06
+LA-20515,Aisha Babatunde,aisha.babatunde@example.com,08032078693,Kano,925000,2550000,3,Self-employed,2026-11-28
+LA-20522,Aisha Chukwu,aisha.chukwu@example.com,08038539593,Lagos,275000,200000,12,Salaried,2026-11-26
+LA-20529,Ibrahim Ojo,ibrahim.ojo@example.com,08033027004,Lagos,1350000,3650000,9,Business owner,2026-09-01
+LA-20536,Sani Ajayi,sani.ajayi@example.com,08039254204,Ibadan,1000000,1600000,12,Self-employed,2026-11-23
+LA-20543,Musa Afolabi,musa.afolabi@example.com,08032416554,Benin City,1200000,1200000,6,Business owner,2026-11-14
+LA-20550,Dayo Chukwu,dayo.chukwu@example.com,08039724671,Port Harcourt,750000,250000,3,Contract,2026-09-02
+LA-20557,Chioma Onyeka,chioma.onyeka@example.com,08031432688,Lagos,950000,3200000,9,Business owner,2026-10-11
+LA-20564,Hauwa Babatunde,hauwa.babatunde@example.com,08038827960,Ibadan,375000,3950000,18,Self-employed,2026-10-20

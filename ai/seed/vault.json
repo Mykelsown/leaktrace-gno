@@ -1,0 +1,288 @@
+{
+  "datasets": [
+    {
+      "id": "df336b3f",
+      "chainDatasetId": 0,
+      "name": "Lagos loan applicants Q4",
+      "dataHash": "1deb8e1d2ca7eeaf2ed78a689acb03342cbf74c4d0cc168f978d76b64e2a5775",
+      "rows": 20,
+      "file": "df336b3f-master.csv",
+      "profile": [
+        {
+          "name": "applicant_id",
+          "kind": "id",
+          "categories": [],
+          "idPrefix": "LA-",
+          "idDigits": 5
+        },
+        {
+          "name": "full_name",
+          "kind": "name",
+          "categories": []
+        },
+        {
+          "name": "email",
+          "kind": "email",
+          "categories": [],
+          "emailDomain": "example.com",
+          "emailStyle": "dot"
+        },
+        {
+          "name": "phone",
+          "kind": "phone",
+          "categories": [],
+          "phoneStyle": "local"
+        },
+        {
+          "name": "city",
+          "kind": "city",
+          "categories": [
+            "Abuja",
+            "Port Harcourt",
+            "Abeokuta",
+            "Lagos",
+            "Benin City",
+            "Kano",
+            "Ibadan"
+          ]
+        },
+        {
+          "name": "monthly_income_ngn",
+          "kind": "number",
+          "categories": [],
+          "min": 150000,
+          "max": 1500000,
+          "decimals": 0
+        },
+        {
+          "name": "loan_amount_ngn",
+          "kind": "number",
+          "categories": [],
+          "min": 200000,
+          "max": 4700000,
+          "decimals": 0
+        },
+        {
+          "name": "tenure_months",
+          "kind": "number",
+          "categories": [],
+          "min": 3,
+          "max": 24,
+          "decimals": 0
+        },
+        {
+          "name": "employment",
+          "kind": "text",
+          "categories": [
+            "Contract",
+            "Salaried",
+            "Business owner",
+            "Self-employed"
+          ]
+        },
+        {
+          "name": "applied_on",
+          "kind": "phone",
+          "categories": [],
+          "phoneStyle": "local"
+        }
+      ],
+      "createdAt": "2026-12-15T20:43:25.145Z"
+    }
+  ],
+  "licenses": [
+    {
+      "id": "ff345b76",
+      "datasetId": "df336b3f",
+      "chainLicenseId": 0,
+      "partner": "g1vh7krmmzfua5xjmkatvmx09z37w34lsvd2mxa5",
+      "label": "Courier Co",
+      "salt": "7517caeb99dd3fc32a3eedc7550fbda5",
+      "canaries": [
+        {
+          "values": {
+            "applicant_id": "LA-45704",
+            "full_name": "Hadiza Oyelaran",
+            "email": "hadiza.oyelaran@example.com",
+            "phone": "08056075456",
+            "city": "Benin City",
+            "monthly_income_ngn": "334000",
+            "loan_amount_ngn": "3921000",
+            "tenure_months": "5",
+            "employment": "Self-employed",
+            "applied_on": "08030056478"
+          },
+          "digest": "421891b7360be62968f6c36f33a28f22b960b469299ce7a513d32bf13c75ce54"
+        },
+        {
+          "values": {
+            "applicant_id": "LA-19680",
+            "full_name": "Jumoke Oyelaran",
+            "email": "jumoke.oyelaran@example.com",
+            "phone": "07037608648",
+            "city": "Port Harcourt",
+            "monthly_income_ngn": "1330000",
+            "loan_amount_ngn": "4253000",
+            "tenure_months": "20",
+            "employment": "Contract",
+            "applied_on": "07065536109"
+          },
+          "digest": "57da1178f9001e2d666668081bdbd735472cae0576e00f64c3bd28d07ef7640f"
+        },
+        {
+          "values": {
+            "applicant_id": "LA-81921",
+            "full_name": "Temitope Ibrahim",
+            "email": "temitope.ibrahim@example.com",
+            "phone": "08066032027",
+            "city": "Abeokuta",
+            "monthly_income_ngn": "1000000",
+            "loan_amount_ngn": "4334000",
+            "tenure_months": "12",
+            "employment": "Self-employed",
+            "applied_on": "08087948498"
+          },
+          "digest": "936f708f51638452ae436f7d9d221e9b9b83ba43336207d33c013bdadd840da7"
+        },
+        {
+          "values": {
+            "applicant_id": "LA-58910",
+            "full_name": "Oluwaseun Okonkwo",
+            "email": "oluwaseun.okonkwo@example.com",
+            "phone": "08168590977",
+            "city": "Abeokuta",
+            "monthly_income_ngn": "822000",
+            "loan_amount_ngn": "1036000",
+            "tenure_months": "19",
+            "employment": "Contract",
+            "applied_on": "08065828747"
+          },
+          "digest": "bb68e590760edb91cd55fb39c2c8efc5e42289248801a100b16d027d27ae3809"
+        },
+        {
+          "values": {
+            "applicant_id": "LA-90654",
+            "full_name": "Gbenga Yusuf",
+            "email": "gbenga.yusuf@example.com",
+            "phone": "08091888497",
+            "city": "Port Harcourt",
+            "monthly_income_ngn": "218000",
+            "loan_amount_ngn": "735000",
+            "tenure_months": "7",
+            "employment": "Contract",
+            "applied_on": "07030362467"
+          },
+          "digest": "0ede25c82a601bafab40452904faa38345333c6036e54401dbe79528d5f4de6f"
+        }
+      ],
+      "digests": [
+        "421891b7360be62968f6c36f33a28f22b960b469299ce7a513d32bf13c75ce54",
+        "57da1178f9001e2d666668081bdbd735472cae0576e00f64c3bd28d07ef7640f",
+        "936f708f51638452ae436f7d9d221e9b9b83ba43336207d33c013bdadd840da7",
+        "bb68e590760edb91cd55fb39c2c8efc5e42289248801a100b16d027d27ae3809",
+        "0ede25c82a601bafab40452904faa38345333c6036e54401dbe79528d5f4de6f"
+      ],
+      "commitment": "6870cc112ee451e24411cbc78babea37848c0bf69580df8429358488e6e5a9f4",
+      "copyHash": "e561693d43e1470cb24012f8e9055c328a9160780755189ade61b9c680387030",
+      "copyFile": "df336b3f-ff345b76-copy.csv",
+      "createdAt": "2026-12-15T20:43:31.141Z"
+    },
+    {
+      "id": "01bd01e0",
+      "datasetId": "df336b3f",
+      "chainLicenseId": 2,
+      "partner": "g10xj9a9x43pj9pnx4cjvqpa92cgzpxl9laff56k",
+      "label": "Swift Logistics",
+      "salt": "68d0d7e96370b4c8d43c6f1df57c2b28",
+      "canaries": [
+        {
+          "values": {
+            "applicant_id": "LA-44269",
+            "full_name": "Kayode Chukwu",
+            "email": "kayode.chukwu@example.com",
+            "phone": "08072981152",
+            "city": "Benin City",
+            "monthly_income_ngn": "320000",
+            "loan_amount_ngn": "3824000",
+            "tenure_months": "17",
+            "employment": "Business owner",
+            "applied_on": "08172003627"
+          },
+          "digest": "5d7fbee26b918a6104195e99ef953356838ad824cc1ed56cc763d583bd95436c"
+        },
+        {
+          "values": {
+            "applicant_id": "LA-58087",
+            "full_name": "Adaora Balogun",
+            "email": "adaora.balogun@example.com",
+            "phone": "08079258196",
+            "city": "Abuja",
+            "monthly_income_ngn": "490000",
+            "loan_amount_ngn": "1201000",
+            "tenure_months": "18",
+            "employment": "Self-employed",
+            "applied_on": "07060615496"
+          },
+          "digest": "614dfdc1a98579460c1990b93bc9e955497f0f3e41807057f800815222db9620"
+        },
+        {
+          "values": {
+            "applicant_id": "LA-11657",
+            "full_name": "Obinna Ogunleye",
+            "email": "obinna.ogunleye@example.com",
+            "phone": "08093232196",
+            "city": "Kano",
+            "monthly_income_ngn": "614000",
+            "loan_amount_ngn": "3435000",
+            "tenure_months": "5",
+            "employment": "Salaried",
+            "applied_on": "08054061561"
+          },
+          "digest": "ba5d86621f89e43889ff1bfcfa14fe21e6a8e3d83156a609ab3626421d78efb7"
+        },
+        {
+          "values": {
+            "applicant_id": "LA-82864",
+            "full_name": "Oluwaseun Afolabi",
+            "email": "oluwaseun.afolabi@example.com",
+            "phone": "08039701797",
+            "city": "Kano",
+            "monthly_income_ngn": "878000",
+            "loan_amount_ngn": "3392000",
+            "tenure_months": "13",
+            "employment": "Business owner",
+            "applied_on": "08095743107"
+          },
+          "digest": "19ab412b0356c76fce9f58cf84fea2cf44a4593120b452fcde87aa2a7df6e8e0"
+        },
+        {
+          "values": {
+            "applicant_id": "LA-39055",
+            "full_name": "Kayode Ogunleye",
+            "email": "kayode.ogunleye28@example.com",
+            "phone": "08032417220",
+            "city": "Abeokuta",
+            "monthly_income_ngn": "313000",
+            "loan_amount_ngn": "807000",
+            "tenure_months": "22",
+            "employment": "Self-employed",
+            "applied_on": "09069133934"
+          },
+          "digest": "7499d9dde35fdd5be29acdef4d2fe719ed898cc2c0dfd287a37ddcf882a06e5d"
+        }
+      ],
+      "digests": [
+        "5d7fbee26b918a6104195e99ef953356838ad824cc1ed56cc763d583bd95436c",
+        "614dfdc1a98579460c1990b93bc9e955497f0f3e41807057f800815222db9620",
+        "ba5d86621f89e43889ff1bfcfa14fe21e6a8e3d83156a609ab3626421d78efb7",
+        "19ab412b0356c76fce9f58cf84fea2cf44a4593120b452fcde87aa2a7df6e8e0",
+        "7499d9dde35fdd5be29acdef4d2fe719ed898cc2c0dfd287a37ddcf882a06e5d"
+      ],
+      "commitment": "cbf85753e9683f3e0fda0a3917ad66ef1eb4364a5348b139be54898952cc137d",
+      "copyHash": "6b40f4b4251da713a5b40350f2e5aa66ba5af4f87a9512ccbe14cb849b5efc4f",
+      "copyFile": "df336b3f-01bd01e0-copy.csv",
+      "createdAt": "2026-12-15T21:11:04.604Z"
+    }
+  ],
+  "inbox": []
+}
