@@ -1,0 +1,92 @@
+# LeakTrace
+
+Share data with partners. If it leaks, prove who leaked it.
+
+Companies send the same customer file to delivery firms, credit bureaus and AI vendors. When that file shows up for sale online, every partner says "not us", and there is no way to prove otherwise. I built LeakTrace to settle that question with evidence nobody can delete.
+
+## How it works
+
+1. **Register a dataset.** The owner records the sha256 hash of the clean master file on-chain.
+2. **Issue a license per partner.** Each partner gets their own copy with a few realistic fake records hidden inside (canaries). The realm stores only a commitment: `sha256(salt + ":" + canary digests)`. The canaries stay secret, so a leaker cannot find and strip them.
+3. **Partner signs for their copy.** The partner calls `AcknowledgeCopy` with the hash of the exact file they received. That signed receipt lives on-chain.
+4. **Trace a leak.** When a leaked file turns up, the matcher finds the canaries in it. The owner files a leak report and reveals the salt and digests. The realm recomputes the commitment and only accepts the report if it matches that partner's license. Reports can never be edited or deleted.
+5. **Right of reply.** The accused partner can post one public response to each report.
+
+Everything is browsable on gnoweb: the home page, each dataset, and each leak report.
+
+## Realm API
+
+| Function | Who | What it does |
+|---|---|---|
+| `RegisterDataset(name, dataHash, rows)` | anyone | Creates a dataset owned by the caller |
+| `IssueLicense(datasetID, partner, label, commitment)` | dataset owner | Licenses one fingerprinted copy to a partner address |
+| `AcknowledgeCopy(licenseID, copyHash)` | licensed partner | Signed receipt for the copy received |
+| `RevokeLicense(licenseID)` | dataset owner | Ends a license, history stays |
+| `FileLeakReport(licenseID, salt, digests, matched, confidence, evidenceHash, source, note)` | dataset owner | Verifies revealed canaries against the license and files a permanent report |
+| `RespondToReport(reportID, response)` | accused partner | One public response |
+| `ComputeCommitment(salt, digests)` | read only | Same commitment format the owner's tooling uses |
+| `GetDataset`, `GetLicense`, `GetReport`, `LicensesOf`, counts | read only | One-line summaries for `qeval` |
+| `StateJSON`, `DatasetJSON`, `LicenseJSON`, `ReportJSON` | read only | JSON for the web app and the AI service |
+
+`digests` is a comma separated list of sha256 hex strings, one per canary record, in a fixed order.
+
+## Why a commitment and not the canaries
+
+If the canaries were public, a leaker could delete those rows before selling the file. Storing only a salted hash keeps them secret until the owner needs to prove a leak, and the reveal is checked by the chain itself, not by me.
+
+## Layout
+
+| Path | What it is |
+|---|---|
+| `realm/` | The Gno realm: licenses, commitments, leak reports, gnoweb pages |
+| `ai/` | AI service (Node + TypeScript): owner's vault, canary generator, leak matcher, internet scan, report drafts |
+| `web/` | Web app (React + Tailwind, Adena wallet): data owner, partner and trace-a-leak screens |
+| `scripts/e2e-local.sh` | The whole flow on a local gnodev chain with gnokey + the AI service |
+| `sample-data/` | Demo CSVs (customers, loan applicants, card transactions) |
+
+## The AI layer
+
+Mock-first: each piece has a heuristic version that runs with no API key, and a Claude version behind the same interface (`LEAKTRACE_AI=claude`).
+
+- **Canary generator** (`ai/src/canary.ts`). Profiles each column (ids, names, emails, Nigerian phone formats, cities, amounts, dates) and makes fake rows in the same shapes: a fresh id with the same prefix, a made-up name, an email that matches the name, a phone with a real network prefix, amounts in the column's range. Each partner gets a different set, seeded from that license's salt. Set `CANARY_EMAIL_DOMAIN` to a domain you own so mail to a canary is a signal too. This step never sends data anywhere.
+- **Leak matcher** (`ai/src/matcher.ts`). Maps the leaked file's columns back to the schema (by value types and header names, or by Claude), detects a missing header, normalises emails, phones and names, finds each partner's canaries and scores the match. Confidence is `1 - 0.3^evidence`, where an email hit counts 1, a phone 0.9, an id 0.8, a name 0.5, so 1 strong canary gives 70%, 2 give 91%, 3 give 97%. If several partners' canaries show up, everyone's confidence drops so the owner looks closer.
+- **Confirm data leak from internet** (`ai/src/search.ts`). Uses only canary values as search terms, so real customer data never reaches a search service. Sources: web search (Claude's web search tool), GitHub code search (`GITHUB_TOKEN`), a paste feed folder (`data/paste-feed/`, a local mirror for the demo) and the canary inbox (`POST /api/inbox` webhook). Every candidate page is downloaded and run through the matcher here, so the verdict never rests on the model's word. The answer is "match found" with evidence, or "no match in the sources checked", never "not leaked".
+- **Investigator** (`ai/src/investigator.ts`). Reads the realm (license, the partner's signed receipt, earlier reports) and drafts the report note. The owner edits it and signs with Adena; nothing is filed automatically.
+
+What Claude sees: the original schema's column names and types (no values), the header and first rows of the leaked file (already public), canary search terms, and hit metadata. Never the master file or the salts.
+
+## Run it locally
+
+Needs Go (for the gno tools), Node 20+ and the Adena browser extension.
+
+```bash
+# 1. gno tools
+git clone https://github.com/gnolang/gno.git && (cd gno && make install)
+
+# 2. tests
+gno test ./realm -v
+(cd ai && npm install && npm test)
+
+# 3. local chain with the realm (gnoweb on :8888, RPC on :26657)
+gnodev local -no-watch ./realm
+
+# 4. AI service on :8787
+cd ai && GNO_RPC=http://127.0.0.1:26657 npm start
+#   LEAKTRACE_AI=claude to use Claude (ant auth login, or set ANTHROPIC_API_KEY)
+
+# 5. web app on :5173
+cd web && cp .env.example .env && npm install && npm run dev
+```
+
+In Adena, add a custom network with chain ID `dev` and RPC `http://127.0.0.1:26657`, and import gnodev's test1 key (its mnemonic is printed when gnodev starts) as the owner. Make a second account for the partner and fund it (`gnodev local -add-account <g1 address>=10000000000ugnot ./realm`).
+
+`scripts/e2e-local.sh` runs the whole flow from the command line: register, two licenses, the partner's receipt, a leaked copy with renamed columns, reformatted phones, no header and dropped rows, the trace, a wrong reveal that the realm rejects, the real report, the partner's reply, and an internet scan that finds the paste.
+
+## Tests
+
+- `gno test ./realm -v`: unit tests for the commitment format, input checks, JSON output and every `Render` page; two filetests run the whole flow as separate users and every permission check.
+- `cd ai && npm test`: commitment parity with the realm, canaries per partner, the matcher against renamed columns, reformatted values, sampling and a missing header, and the HTTP API end to end.
+
+## Built with
+
+Gno on Gno.land, gnokey and gnodev. Built for the Gnome Tavern hackathon.
