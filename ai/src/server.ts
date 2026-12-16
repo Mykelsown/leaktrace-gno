@@ -178,7 +178,10 @@ export function createApp(vault = new Vault()) {
     ["POST", /^\/api\/datasets\/([\w-]+)\/scan$/, async (_r, [id]) => {
       const d = vault.dataset(id);
       if (!d) throw httpError(404, "dataset not found");
-      const sources = [webSource, githubSource, pasteFeedSource(join(vault.dir, "paste-feed"))];
+      // The paste feed is a local folder of demo pastes. Production sets
+      // LEAKTRACE_PASTE_FEED=off so the sweep only reports real sources.
+      const sources = [webSource, githubSource];
+      if (process.env.LEAKTRACE_PASTE_FEED !== "off") sources.push(pasteFeedSource(join(vault.dir, "paste-feed")));
       const result = await scanInternet(vault, d, sources, mapper());
       const top = result.evidence[0];
       let draft = null;

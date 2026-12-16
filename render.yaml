@@ -26,6 +26,12 @@ services:
       - key: LEAKTRACE_SEED
         value: ./seed
       - key: LEAKTRACE_AI
-        value: mock
+        value: claude
+      - key: LEAKTRACE_PASTE_FEED
+        value: "off"
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: GITHUB_TOKEN
+        sync: false
       - key: DATABASE_URL
         sync: false
