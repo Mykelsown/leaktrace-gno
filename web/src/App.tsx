@@ -83,7 +83,7 @@ export default function App() {
   return (
     <StoreContext.Provider value={store}>
       <header className="masthead">
-        <div className="brand">
+        <a className="brand" href="/" style={{ textDecoration: "none", color: "inherit" }}>
           <Mark />
           <div>
             <div className="brand-name">
@@ -91,7 +91,7 @@ export default function App() {
             </div>
             <div className="brand-sub">Data provenance ledger · {NET}</div>
           </div>
-        </div>
+        </a>
         <div className="wallet">
           {store.address ? (
             <>

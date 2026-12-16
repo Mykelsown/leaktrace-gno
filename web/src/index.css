@@ -186,7 +186,6 @@ a:hover {
   width: 9px;
   height: 9px;
   background: var(--green);
-  animation: blink 2s steps(1) infinite;
 }
 
 /* ------------------------------------------------------------------ case cover */

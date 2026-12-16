@@ -200,7 +200,7 @@ function RegisterSheet() {
                   const wrongCopy = c && c.ackHeight > 0 && c.copyHash !== l.copyHash;
                   return (
                     <div key={l.id} className={`entry sub-entry ${leaked ? "flagged" : ""}`}>
-                      <span className="entry-no">{c ? no(c.id) : "—"}</span>
+                      <span className="entry-no">{c ? no(c.id) : "No.---"}</span>
                       <div className="entry-main">
                         <div className="entry-title">
                           {l.label}
