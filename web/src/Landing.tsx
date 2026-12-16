@@ -37,7 +37,7 @@ const STEPS = [
     no: "03",
     title: "Partner signs for it",
     fn: "AcknowledgeCopy",
-    body: "The partner signs a receipt with the hash of the exact file they received. Denying it later means denying their own signature.",
+    body: "Only the partner's wallet can download its copy, by signing a one-time request bound to the file's hash. The owner's app never hands it out, and denying it later means denying their own signature.",
   },
   {
     no: "04",

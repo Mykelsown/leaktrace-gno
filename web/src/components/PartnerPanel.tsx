@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { callRealm } from "../adena";
-import { sha256File, type ChainLicense, type ChainReport } from "../api";
+import { copyTicket, fetchCopy, newNonce, sha256File, type ChainLicense, type ChainReport } from "../api";
 import { realmLink } from "../config";
 import { useStore } from "../store";
 import { useTx } from "../useTx";
@@ -18,7 +18,7 @@ export function PartnerPanel() {
 
   return (
     <div className="grid">
-      <Sheet exhibit="B-01" title="My licenses" icon="key" note="Sign for the exact file you received. The receipt is public and can't be undone.">
+      <Sheet exhibit="B-01" title="My licenses" icon="key" note="Only your wallet can download your copy: you sign a one-time request on-chain, and that signature is your public receipt for the exact file.">
         <div className="wallet-print">
           <Print seed={address.toLowerCase()} size={64} />
           <div>
@@ -52,15 +52,44 @@ export function PartnerPanel() {
   );
 }
 
+function saveFile(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
 function Receipt({ l }: { l: ChainLicense }) {
-  const { address, state, refresh } = useStore();
+  const { address, state, vault, refresh } = useStore();
   const tx = useTx();
   const [hash, setHash] = useState<string | null>(null);
   const [fileName, setFileName] = useState("");
   const leaked = state!.reports.some((r) => r.licenseId === l.id);
+  // this license's copy in the owner's AI service, if it was made there
+  const v = vault?.flatMap((d) => d.licenses).find((x) => x.chainLicenseId === l.id && x.partner === l.partner);
+  const delivered = !!v?.delivery && l.copyHash === v.delivery.ticket;
 
   async function sign() {
     if (await tx.run(`Sign receipt for license ${no(l.id)}`, () => callRealm(address!, "AcknowledgeCopy", [l.id, hash!]))) refresh();
+  }
+
+  // One signature does both jobs: it proves this wallet asked for the copy,
+  // and it binds the receipt to the copy's hash.
+  async function getCopy() {
+    const nonce = newNonce();
+    const ticket = await copyTicket(v!.copyHash, nonce);
+    const ok = await tx.run(`Sign request for my copy under license ${no(l.id)}`, async () => {
+      const r = await callRealm(address!, "AcknowledgeCopy", [l.id, ticket]);
+      const blob = await fetchCopy(v!.id, nonce).catch((e) => {
+        throw new Error(`Your request is signed, but the download failed: ${(e as Error).message}. Press Get my copy to try again.`);
+      });
+      if ((await sha256File(blob)) !== v!.copyHash) throw new Error("The file does not match the copy hash on record, so it was not saved.");
+      saveFile(blob, `${l.label.replace(/[^\w-]+/g, "_")}-copy.csv`);
+      return r;
+    });
+    if (ok) refresh();
   }
 
   return (
@@ -75,17 +104,28 @@ function Receipt({ l }: { l: ChainLicense }) {
           </div>
           <div className="entry-sub">
             As {l.label} ·{" "}
-            {l.ackHeight ? (
+            {delivered ? (
+              <>
+                signed for and downloaded copy {v!.copyHash.slice(0, 12)}… at BLK {l.ackHeight} ({plural(l.ackCount, "receipt")})
+              </>
+            ) : l.ackHeight ? (
               <>
                 signed for copy {l.copyHash.slice(0, 12)}… at BLK {l.ackHeight} ({plural(l.ackCount, "receipt")})
               </>
             ) : (
-              "no receipt signed yet"
+              "copy not downloaded yet"
             )}
           </div>
         </div>
       </div>
-      {l.status === "active" && (
+      {l.status === "active" && v && (
+        <div className="inline-form">
+          <button className="small" disabled={tx.busy} onClick={getCopy}>
+            <Icon name="download" size={15} /> {delivered ? "Download my copy again" : "Get my copy"}
+          </button>
+        </div>
+      )}
+      {l.status === "active" && !v && (
         <div className="inline-form">
           <label className="attach slim">
             <input

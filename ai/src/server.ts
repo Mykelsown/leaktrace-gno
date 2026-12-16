@@ -6,7 +6,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { join } from "node:path";
 import { parseCsv, toCsv, type Table } from "./csv.js";
-import { sha256Hex, newSalt, computeCommitment } from "./hash.js";
+import { sha256Hex, newSalt, computeCommitment, copyTicket } from "./hash.js";
 import { profileTable, generateCanaries, buildPartnerCopy, acceptCanaryRows, type Canary } from "./canary.js";
 import { matchLeak, heuristicMapper, type ColumnMapper } from "./matcher.js";
 import { aiMode, claudeMapper, MODEL, designCanariesWithClaude, writeCanaryRowsWithClaude } from "./llm.js";
@@ -20,13 +20,15 @@ const TOKEN = process.env.LEAKTRACE_TOKEN || "";
 const CANARY_DOMAIN = process.env.CANARY_EMAIL_DOMAIN || "";
 const MAX_BODY = 20 * 1024 * 1024;
 
-export function createApp(vault = new Vault()) {
+// opts.chainState replaces the chain read, for tests.
+export function createApp(vault = new Vault(), opts: { chainState?: () => Promise<ChainState> } = {}) {
   const mapper = (): ColumnMapper => (aiMode() === "claude" ? claudeMapper : heuristicMapper);
   const cfg = chainConfig();
+  const readState = opts.chainState ?? (() => fetchState(cfg));
 
   async function stateOrNull(): Promise<ChainState | null> {
     try {
-      return await fetchState(cfg);
+      return await readState();
     } catch {
       return null;
     }
@@ -70,6 +72,8 @@ export function createApp(vault = new Vault()) {
     copyHash: l.copyHash,
     canaryCount: l.canaries.length,
     canaryAuthor: l.canaryAuthor ?? "rules",
+    // public once used: anyone can recompute the ticket the partner signed
+    delivery: l.delivery ?? null,
     createdAt: l.createdAt,
   });
 
@@ -77,7 +81,7 @@ export function createApp(vault = new Vault()) {
   const routes: [string, RegExp, Handler][] = [
     ["GET", /^\/api\/health$/, async () => ({ ok: true, vault: vault.storage, ai: aiMode(), model: aiMode() === "claude" ? MODEL : null, chain: cfg })],
 
-    ["GET", /^\/api\/chain\/state$/, async () => fetchState(cfg)],
+    ["GET", /^\/api\/chain\/state$/, async () => readState()],
 
     ["GET", /^\/api\/datasets$/, async () => vault.datasets().map(publicDataset)],
 
@@ -258,11 +262,31 @@ export function createApp(vault = new Vault()) {
       if (TOKEN && url.pathname !== "/api/health" && req.headers.authorization !== `Bearer ${TOKEN}`) {
         throw httpError(401, "missing or wrong token");
       }
-      // partner copy download
+      // The partner's copy. Only the licensed partner can get it: their
+      // browser makes a one-time nonce, signs copyTicket(copyHash, nonce)
+      // on-chain with AcknowledgeCopy (the realm lets only the license's
+      // partner call that), then sends the nonce here. The owner's side of
+      // the web app never offers this file.
       const copy = url.pathname.match(/^\/api\/licenses\/([\w-]+)\/copy\.csv$/);
       if (req.method === "GET" && copy) {
         const l = vault.license(copy[1]);
         if (!l) throw httpError(404, "license not found");
+        const nonce = (url.searchParams.get("nonce") ?? "").toLowerCase();
+        if (!/^[0-9a-f]{64}$/.test(nonce)) {
+          throw httpError(403, "only the licensed partner can download this copy, after signing a request from the partner wallet");
+        }
+        if (l.chainLicenseId === null) throw httpError(409, "this license is not on-chain yet");
+        if (l.delivery?.nonce === nonce) throw httpError(409, "this request was already used; sign a new one");
+        const state = await stateOrNull();
+        if (!state) throw httpError(503, "could not read the chain to check the request; try again");
+        const onChain = state.licenses.find((x) => x.id === l.chainLicenseId);
+        if (!onChain || onChain.partner !== l.partner) throw httpError(409, "the on-chain license does not match this one");
+        if (onChain.status !== "active") throw httpError(403, "this license is revoked");
+        const ticket = copyTicket(l.copyHash, nonce);
+        // 425: the partner's transaction may not be readable on the RPC yet
+        if (onChain.copyHash !== ticket) throw httpError(425, "no signed request for this copy on-chain yet");
+        vault.updateLicense(l.id, { delivery: { ticket, nonce, ackHeight: onChain.ackHeight, deliveredAt: new Date().toISOString() } });
+        await vault.flush();
         res.writeHead(200, {
           "content-type": "text/csv",
           "content-disposition": `attachment; filename="${l.label.replace(/[^\w-]+/g, "_")}-copy.csv"`,

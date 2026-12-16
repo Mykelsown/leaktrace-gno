@@ -50,10 +50,16 @@ done
 L1ID=$(jq -r .id <<<"$L1"); L2ID=$(jq -r .id <<<"$L2")
 CL1=$(state "[.licenses[] | select(.commitment==\"$(jq -r .commitment <<<"$L1")\")][0].id")
 
-step "partner downloads the copy and signs a receipt"
-curl -sf "$AI/api/licenses/$L1ID/copy.csv" -o "$TMP/copy.csv"
-COPYH=$(sha256sum "$TMP/copy.csv" | cut -d' ' -f1)
-call partner AcknowledgeCopy "$CL1" "$COPYH" | grep -E "OK!|panic" || true
+step "the owner can't download the partner's copy"
+curl -s -o /dev/null -w "without the partner's signed request: HTTP %{http_code}\n" "$AI/api/licenses/$L1ID/copy.csv"
+
+step "partner signs a one-time request on-chain, then downloads the copy"
+NONCE=$(openssl rand -hex 32)
+COPYH=$(jq -r .copyHash <<<"$L1")
+TICKET=$(printf 'leaktrace-copy-v1:%s:%s' "$COPYH" "$NONCE" | sha256sum | cut -d' ' -f1)
+call partner AcknowledgeCopy "$CL1" "$TICKET" | grep -E "OK!|panic" || true
+curl -sf "$AI/api/licenses/$L1ID/copy.csv?nonce=$NONCE" -o "$TMP/copy.csv"
+[ "$(sha256sum "$TMP/copy.csv" | cut -d' ' -f1)" = "$COPYH" ] && echo "copy matches its hash on record"
 state ".licenses[$CL1] | {label, ackHeight, copyHash}"
 
 step "the copy leaks: columns renamed, phones reformatted, header dropped, rows sampled"

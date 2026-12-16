@@ -8,11 +8,11 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 
 import { parseCsv, toCsv, type Table } from "../src/csv.js";
-import { computeCommitment, sha256Hex } from "../src/hash.js";
+import { computeCommitment, copyTicket, sha256Hex } from "../src/hash.js";
 import { normPhone, normName } from "../src/normalize.js";
 import { generateCanaries, buildPartnerCopy, profileTable, acceptCanaryRows, canaryDigest } from "../src/canary.js";
 import { matchLeak } from "../src/matcher.js";
-import { parseQevalResult } from "../src/gno.js";
+import { parseQevalResult, type ChainState } from "../src/gno.js";
 import { Vault } from "../src/vault.js";
 import { createApp } from "../src/server.js";
 
@@ -125,8 +125,14 @@ test("qeval output parsing", () => {
 
 test("API: register, license, copy, match and scan the paste feed", async () => {
   const dir = mkdtempSync(join(tmpdir(), "leaktrace-"));
-  process.env.GNO_RPC = "http://127.0.0.1:1"; // no chain: linking skips the on-chain check
-  const server = createServer(createApp(new Vault(dir)));
+  process.env.GNO_RPC = "http://127.0.0.1:1";
+  // no chain at first: linking skips the on-chain check
+  let chain: ChainState | null = null;
+  const chainState = async () => {
+    if (!chain) throw new Error("no chain");
+    return chain;
+  };
+  const server = createServer(createApp(new Vault(dir), { chainState }));
   await new Promise<void>((r) => server.listen(0, r));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const post = async (path: string, body: unknown) => {
@@ -146,8 +152,34 @@ test("API: register, license, copy, match and scan the paste feed", async () => 
     await post(`/api/licenses/${lic.id}/link`, { chainLicenseId: 0 });
     await post(`/api/datasets/${ds.id}/licenses`, { partner, label: "Bureau", canaries: 4 });
 
-    const copy = await (await fetch(`${base}/api/licenses/${lic.id}/copy.csv`)).text();
+    // only the partner's signed request on-chain unlocks the copy
+    const copyUrl = `${base}/api/licenses/${lic.id}/copy.csv`;
+    assert.equal((await fetch(copyUrl)).status, 403, "no download without a signed request");
+    const nonce = "ab".repeat(32);
+    const onChain = {
+      id: 0, datasetId: 0, partner, label: "Courier Co", commitment: lic.commitment, status: "active",
+      issuedHeight: 1, copyHash: "", ackHeight: 0, ackCount: 0,
+    };
+    chain = { datasets: [], licenses: [onChain], reports: [] };
+    assert.equal((await fetch(`${copyUrl}?nonce=${nonce}`)).status, 425, "request not on-chain yet");
+    onChain.copyHash = sha256Hex("someone else's request");
+    onChain.ackHeight = 4;
+    assert.equal((await fetch(`${copyUrl}?nonce=${nonce}`)).status, 425, "a different signed hash does not unlock it");
+    onChain.copyHash = copyTicket(lic.copyHash, nonce);
+    onChain.ackHeight = 5;
+    const res = await fetch(`${copyUrl}?nonce=${nonce}`);
+    assert.equal(res.status, 200);
+    const copy = await res.text();
     assert.equal(sha256Hex(copy), lic.copyHash);
+    assert.equal((await fetch(`${copyUrl}?nonce=${nonce}`)).status, 409, "a request works once");
+    const listed = ((await (await fetch(`${base}/api/datasets`)).json()) as any[])[0].licenses[0];
+    assert.equal(listed.delivery.nonce, nonce);
+    assert.equal(listed.delivery.ackHeight, 5);
+    assert.equal(copyTicket(listed.copyHash, listed.delivery.nonce), onChain.copyHash, "anyone can check the partner signed for this copy");
+    onChain.status = "revoked";
+    onChain.copyHash = copyTicket(lic.copyHash, "cd".repeat(32));
+    assert.equal((await fetch(`${copyUrl}?nonce=${"cd".repeat(32)}`)).status, 403, "a revoked license gets nothing");
+    chain = null;
 
     const m = await post(`/api/datasets/${ds.id}/match`, { csv: copy, source: "https://paste.example/x" });
     assert.equal(m.best.label, "Courier Co");

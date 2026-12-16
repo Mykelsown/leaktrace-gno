@@ -22,8 +22,12 @@ export type VaultLicense = {
   commitment: string;
   copyHash: string;
   copyFile: string;
+  // set when the partner downloaded their copy with a signed request
+  delivery?: CopyDelivery;
   createdAt: string;
 };
+
+export type CopyDelivery = { ticket: string; nonce: string; ackHeight: number; deliveredAt: string };
 
 export type VaultDataset = {
   id: string;

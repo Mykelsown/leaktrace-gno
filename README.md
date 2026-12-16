@@ -59,7 +59,7 @@ The full flow was first run on the Onyx testnet, and those records stay public:
 
 1. **Register a dataset.** The owner records the sha256 hash of the clean master file on-chain.
 2. **Issue a license per partner.** Each partner gets their own copy with a few realistic fake records hidden inside (canaries). The realm stores only a commitment: `sha256(salt + ":" + canary digests)`. The canaries stay secret, so a leaker cannot find and strip them.
-3. **Partner signs for their copy.** The partner calls `AcknowledgeCopy` with the hash of the exact file they received. That signed receipt lives on-chain.
+3. **Partner signs for their copy.** Only the partner's wallet can download its copy. In the Partner tab, the browser makes a one-time nonce and the partner calls `AcknowledgeCopy` with `sha256("leaktrace-copy-v1:" + copyHash + ":" + nonce)`. The AI service releases the file only when that exact value is on-chain for the license, and only once per nonce. The owner's side of the app has no download button, so the owner never handles the partner's copy through the app. After delivery the nonce is published, so anyone can recompute the value and see that the partner signed for that exact copy.
 4. **Trace a leak.** When a leaked file turns up, the matcher finds the canaries in it. The owner files a leak report and reveals the salt and digests. The realm recomputes the commitment and only accepts the report if it matches that partner's license. Reports can never be edited or deleted.
 5. **Right of reply.** The accused partner can post one public response to each report.
 
@@ -99,6 +99,7 @@ What the realm enforces by itself, with no trust in my service:
 What depends on the owner's off-chain tooling (the AI service):
 
 - Making the canaries and the partner copies, and keeping the salts secret until a report is filed.
+- Keeping each partner's copy away from the owner. The web app and the API only release a copy to the partner wallet, but the owner runs the AI service and its vault, so an owner determined to frame a partner could still read the vault directly. What protects the partner is on-chain: the commitment to the canaries was fixed when the license was issued, and the partner's signature binds their receipt to one copy hash.
 - Matching a leaked file. The realm checks that the revealed canaries belong to that license; it does not see the leaked file, so the evidence hash and the matched count are the owner's claim, and the partner's signed receipt and right of reply are the counterweight.
 
 Limits worth knowing:

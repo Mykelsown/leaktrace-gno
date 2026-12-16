@@ -54,6 +54,8 @@ export async function chainState(): Promise<ChainState> {
 export type VaultLicense = {
   id: string; datasetId: string; chainLicenseId: number | null; partner: string; label: string;
   commitment: string; copyHash: string; canaryCount: number; canaryAuthor?: "claude" | "rules"; createdAt: string;
+  // set once the partner downloaded their copy with a signed request
+  delivery?: { ticket: string; nonce: string; ackHeight: number; deliveredAt: string } | null;
 };
 export type VaultDataset = {
   id: string; chainDatasetId: number | null; name: string; dataHash: string; rows: number; createdAt: string;
@@ -132,8 +134,34 @@ export async function ai<T>(method: "GET" | "POST", path: string, body?: unknown
   return json as T;
 }
 
-export function copyUrl(licenseId: string) {
-  return `${base ?? config.ai}/api/licenses/${licenseId}/copy.csv`;
+// The partner's copy is released only after the partner wallet signs a
+// one-time request on-chain (see copyTicket). The nonce never leaves this
+// browser except to the AI service, and only after that signature.
+export function newNonce(): string {
+  const b = crypto.getRandomValues(new Uint8Array(32));
+  return [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
+}
+
+// Same as copyTicket in ai/src/hash.ts.
+export async function copyTicket(copyHash: string, nonce: string): Promise<string> {
+  return sha256File(new Blob([`leaktrace-copy-v1:${copyHash.toLowerCase()}:${nonce.toLowerCase()}`]));
+}
+
+export async function fetchCopy(licenseId: string, nonce: string): Promise<Blob> {
+  const b = await aiBase();
+  const headers: Record<string, string> = {};
+  if (config.aiToken) headers.authorization = `Bearer ${config.aiToken}`;
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch(`${b}/api/licenses/${licenseId}/copy.csv?nonce=${nonce}`, { headers });
+    if (res.ok) return res.blob();
+    const json = await res.json().catch(() => ({}));
+    // 425: the signed request is in a block but the RPC hasn't caught up
+    if (res.status === 425 && attempt < 6) {
+      await new Promise((r) => setTimeout(r, 2500));
+      continue;
+    }
+    throw new Error(json.error || `AI service error ${res.status}`);
+  }
 }
 
 export async function sha256File(file: Blob): Promise<string> {

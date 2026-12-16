@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { callRealm } from "../adena";
-import { ai, chainState, copyUrl, type ScanResult, type VaultDataset, type VaultLicense } from "../api";
+import { ai, chainState, type ScanResult, type VaultDataset, type VaultLicense } from "../api";
 import { realmLink } from "../config";
 import { useStore } from "../store";
 import { useTx } from "../useTx";
@@ -224,7 +224,8 @@ function RegisterSheet() {
                 {d.licenses.map((l) => {
                   const c = l.chainLicenseId !== null ? state?.licenses[l.chainLicenseId] : undefined;
                   const leaked = c ? state!.reports.filter((r) => r.licenseId === c.id).length : 0;
-                  const wrongCopy = c && c.ackHeight > 0 && c.copyHash !== l.copyHash;
+                  const delivered = !!c && !!l.delivery && c.copyHash === l.delivery.ticket;
+                  const wrongCopy = c && c.ackHeight > 0 && !delivered && c.copyHash !== l.copyHash;
                   return (
                     <div key={l.id} className={`entry sub-entry ${leaked ? "flagged" : ""}`}>
                       <span className="entry-no">{c ? no(c.id) : "No.---"}</span>
@@ -237,14 +238,15 @@ function RegisterSheet() {
                         </div>
                         <div className="entry-sub">
                           {plural(l.canaryCount, "canary")} hidden{l.canaryAuthor === "claude" ? ", written by Claude" : ""} ·{" "}
-                          {c?.ackHeight ? `receipt signed at BLK ${c.ackHeight}` : "no receipt yet"}
+                          {delivered
+                            ? `partner signed for and downloaded the copy at BLK ${c!.ackHeight}`
+                            : c?.ackHeight
+                              ? `receipt signed at BLK ${c.ackHeight}`
+                              : "copy not downloaded yet"}
                           {wrongCopy && <span className="warn-text"> · signed for a different file</span>}
                         </div>
                       </div>
                       <div className="entry-actions">
-                        <button className="plain small icon-only" title="Download this partner's copy" aria-label="Download partner copy" onClick={() => (window.location.href = copyUrl(l.id))}>
-                          <Icon name="download" size={16} />
-                        </button>
                         {!c && (
                           <button
                             className="plain small icon-only"

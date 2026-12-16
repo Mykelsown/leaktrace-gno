@@ -22,3 +22,11 @@ export function normalizeDigests(digests: string[] | string): string {
 export function computeCommitment(salt: string, digests: string[] | string): string {
   return sha256Hex(salt + ":" + normalizeDigests(digests));
 }
+
+// The partner's one-time request for their copy. The partner's browser makes
+// a random nonce and signs sha256("leaktrace-copy-v1:" + copyHash + ":" + nonce)
+// on-chain with AcknowledgeCopy, which only the licensed partner can call.
+// Showing the nonce later proves that signature was for this exact copy.
+export function copyTicket(copyHash: string, nonce: string): string {
+  return sha256Hex(`leaktrace-copy-v1:${copyHash.toLowerCase()}:${nonce.toLowerCase()}`);
+}
