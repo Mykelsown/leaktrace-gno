@@ -19,7 +19,7 @@ async function linkDataset(d: VaultDataset, owner: string) {
     if (match) return void (await ai("POST", `/api/datasets/${d.id}/link`, { chainDatasetId: match.id }));
     await new Promise((r) => setTimeout(r, 2500));
   }
-  throw new Error("Filed, but the dataset is not visible on-chain yet. Use “Find on-chain record” in a moment.");
+  throw new Error("Filed, but the dataset is not visible on-chain yet. Use “File on-chain” in a moment; it links the record if it is there.");
 }
 
 async function linkLicense(l: VaultLicense) {
@@ -29,7 +29,34 @@ async function linkLicense(l: VaultLicense) {
     if (match) return void (await ai("POST", `/api/licenses/${l.id}/link`, { chainLicenseId: match.id }));
     await new Promise((r) => setTimeout(r, 2500));
   }
-  throw new Error("Issued, but the license is not visible on-chain yet. Use “Find on-chain record” in a moment.");
+  throw new Error("Issued, but the license is not visible on-chain yet. Use the sync button in a moment; it links the record if it is there.");
+}
+
+// A vault record that never reached the chain (the signature was rejected,
+// or it was made straight through the AI service): link it if it is already
+// there, otherwise sign it now.
+async function putDatasetOnChain(d: VaultDataset, owner: string) {
+  const s = await chainState();
+  const match = [...s.datasets].reverse().find((x) => x.dataHash === d.dataHash && x.owner === owner);
+  if (match) {
+    await ai("POST", `/api/datasets/${d.id}/link`, { chainDatasetId: match.id });
+    return { found: `Already on-chain as dataset ${no(match.id)}; linked.` };
+  }
+  const r = await callRealm(owner, "RegisterDataset", [d.name, d.dataHash, d.rows]);
+  await linkDataset(d, owner);
+  return r;
+}
+
+async function putLicenseOnChain(l: VaultLicense, chainDatasetId: number, owner: string) {
+  const s = await chainState();
+  const match = s.licenses.find((x) => x.commitment === l.commitment);
+  if (match) {
+    await ai("POST", `/api/licenses/${l.id}/link`, { chainLicenseId: match.id });
+    return { found: `Already on-chain as license ${no(match.id)}; linked.` };
+  }
+  const r = await callRealm(owner, "IssueLicense", [chainDatasetId, l.partner, l.label, l.commitment]);
+  await linkLicense(l);
+  return r;
 }
 
 export function OwnerPanel() {
@@ -189,8 +216,8 @@ function RegisterSheet() {
                     </div>
                   </div>
                   {!chain && (
-                    <button className="plain small" disabled={tx.busy} onClick={() => tx.run("Find on-chain record", () => linkDataset(d, address!)).then(refresh)}>
-                      <Icon name="sync" size={15} /> Find on-chain record
+                    <button className="plain small" disabled={tx.busy} onClick={() => tx.run(`File ${d.name} on-chain`, () => putDatasetOnChain(d, address!)).then(refresh)}>
+                      <Icon name="sync" size={15} /> File on-chain
                     </button>
                   )}
                 </div>
@@ -219,7 +246,13 @@ function RegisterSheet() {
                           <Icon name="download" size={16} />
                         </button>
                         {!c && (
-                          <button className="plain small icon-only" title="Find on-chain record" aria-label="Find on-chain record" disabled={tx.busy} onClick={() => tx.run("Find license on-chain", () => linkLicense(l)).then(refresh)}>
+                          <button
+                            className="plain small icon-only"
+                            title={chain ? "Issue this license on-chain" : "File the dataset on-chain first"}
+                            aria-label="Issue license on-chain"
+                            disabled={tx.busy || !chain}
+                            onClick={() => tx.run(`Issue license to ${l.label} on-chain`, () => putLicenseOnChain(l, chain!.id, address!)).then(refresh)}
+                          >
                             <Icon name="sync" size={16} />
                           </button>
                         )}

@@ -5,6 +5,17 @@ const LINES = ["Signature requested in Adena", "Broadcast, waiting for block", "
 /** Transaction progress, printed like a typed receipt. */
 export function TxStatus({ state }: { state: TxState }) {
   if (state.phase === "idle") return null;
+  if (state.found) {
+    return (
+      <div className="receipt" aria-live="polite">
+        <div className="receipt-title">{state.label ?? "Transaction"}</div>
+        <div className="receipt-line done">
+          <span>[x]</span>
+          <span>{state.found}</span>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="receipt" aria-live="polite">
       <div className="receipt-title">{state.label ?? "Transaction"}</div>
