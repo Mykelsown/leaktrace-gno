@@ -239,3 +239,19 @@ test("fingerprints of existing licenses are unchanged", () => {
     assert.deepEqual(l.canaries.map((c: { values: Record<string, string> }) => canaryDigest(ds.profile, c.values)), l.digests);
   }
 });
+
+test("a real-world name alone is not a canary hit", async () => {
+  const { t, profile } = recipeProfile();
+  const make = (dish: string) => ({ dish, cuisine: "Hausa", main_ingredient: "sorrel leaves", spice: "daddawa", cook_minutes: "50", serves: "6" });
+  const a = acceptCanaryRows(t, profile, [make("Miyan rama"), make("Miyan zogale")], { count: 2 }).canaries;
+  // another chef's file: same dish names, different everything else
+  const other: Table = {
+    header: ["dish", "cuisine", "main_ingredient", "spice", "cook_minutes", "serves"],
+    rows: [["Miyan rama", "Hausa", "hemp leaves", "kuli kuli", "35", "3"], ["Miyan zogale", "Hausa", "moringa", "groundnut", "30", "2"]],
+  };
+  const res = await matchLeak(other, profile, [{ licenseId: 0, label: "Restaurant A", canaries: a }]);
+  assert.equal(res.best, null);
+  // the planted rows themselves, reformatted, still match
+  const leaked: Table = { header: other.header, rows: a.map((c) => [c.values.dish.toUpperCase(), "Hausa", "sorrel leaves", "daddawa", "50 min", "6"]) };
+  assert.equal((await matchLeak(leaked, profile, [{ licenseId: 0, label: "Restaurant A", canaries: a }])).best?.matched, 2);
+});

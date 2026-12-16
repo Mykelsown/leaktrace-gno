@@ -203,6 +203,8 @@ export async function writeCanaryRowsWithClaude(
       "Each row must look exactly like a real row of this dataset, follow every column's style note and format, " +
       "and be internally consistent (an email should fit the person's name, a city should fit its state, and so on). " +
       "Fingerprint values must be newly invented: never a famous or real well-known entry, never reused across rows. " +
+      "When a fingerprint column names real-world things (dishes, products, titles, places), do not use a name that already exists: " +
+      "make a believable new one, for example a variant, a house or family name, or an uncommon combination of familiar words. " +
       "Values for the other columns should be typical for the dataset; reusing listed category values is fine. " +
       "Do not make the rows stand out: no jokes, no placeholder text, no 'test' or 'example' wording unless the column's own values use it.",
     `Dataset: ${datasetName}\nColumns and formats:\n${describeColumns(t, profile)}\n\nStyle notes:\n${notes}${styleRows(t)}\n\n` +

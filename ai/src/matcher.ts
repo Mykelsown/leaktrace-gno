@@ -166,6 +166,31 @@ export async function matchLeak(
     for (const col of custom) index.set(col, anywhere);
   }
 
+  // A custom fingerprint (a dish or product name) may exist in the real
+  // world, so a hit on it only counts when at least 2 other cells of that
+  // leaked row also match the canary row. "45 min" still matches 45.
+  const cellsOf = (ri: number) => {
+    const set = new Set<string>();
+    for (const cell of leaked.rows[ri] ?? []) {
+      const t = normalize("text", cell ?? "");
+      if (t) set.add(t);
+      const n = (cell ?? "").replace(/[^\d.]/g, "");
+      if (n) set.add("#" + n);
+    }
+    return set;
+  };
+  const corroborated = (c: Canary, ri: number) => {
+    const cells = cellsOf(ri);
+    let n = 0;
+    for (const p of original) {
+      if (isKey(p)) continue;
+      const v = c.values[p.name] ?? "";
+      if (!v) continue;
+      if (p.kind === "number" ? cells.has("#" + v.replace(/[^\d.]/g, "")) : cells.has(normalize("text", v))) n++;
+    }
+    return n >= 2;
+  };
+
   const results: LicenseMatch[] = licenses.map((lic) => {
     const hits: CanaryHit[] = [];
     for (const c of lic.canaries) {
@@ -175,6 +200,7 @@ export async function matchLeak(
         const kind = custom.has(col) ? "text" : kindOf.get(col)!;
         const v = normalize(kind, c.values[col] ?? "");
         for (const ri of byValue.get(v) ?? []) {
+          if (custom.has(col) && !corroborated(c, ri)) continue;
           perRow.set(ri, [...(perRow.get(ri) ?? []), col]);
         }
       }
