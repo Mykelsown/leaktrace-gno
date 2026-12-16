@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  realm:
+    name: Realm (gno test)
+    runs-on: ubuntu-latest
+    env:
+      # The gno toolchain commit the realm was built and deployed with.
+      GNO_COMMIT: 62954e819fde5bf7952b30cf63d51e2c3c74b902
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+      - name: Fetch gno
+        run: |
+          git init -q gno-src
+          git -C gno-src remote add origin https://github.com/gnolang/gno.git
+          git -C gno-src fetch -q --depth 1 origin "$GNO_COMMIT"
+          git -C gno-src checkout -q FETCH_HEAD
+      - name: Install gno
+        run: make -C gno-src/gnovm install
+      - name: Test the realm
+        run: gno test ./realm -v
+
+  ai:
+    name: AI service (npm test)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ai
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ai/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+  web:
+    name: Web app (typecheck and build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npm run build

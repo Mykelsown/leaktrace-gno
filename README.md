@@ -1,8 +1,31 @@
 # LeakTrace
 
+[![CI](https://github.com/Mykelsown/leaktrace-gno/actions/workflows/ci.yml/badge.svg)](https://github.com/Mykelsown/leaktrace-gno/actions/workflows/ci.yml)
+
 Share data with partners. If it leaks, prove who leaked it.
 
 Companies send the same customer file to delivery firms, credit bureaus and AI vendors. When that file shows up for sale online, every partner says "not us", and there is no way to prove otherwise. I built LeakTrace to settle that question with evidence nobody can delete.
+
+## Evaluate it in 2 minutes
+
+No wallet needed for this part.
+
+1. Open [leaktrace-1.netlify.app/app](https://leaktrace-1.netlify.app/app).
+2. Download [`sample-data/demo-leak.csv`](sample-data/demo-leak.csv). It is a leaked copy of the demo dataset with the columns renamed, no header row, phones reformatted and rows dropped.
+3. Drop it on **Leak check**. It comes back traced to Courier Co, 4 of 5 canaries found, 99% confidence, with the column mapping it used.
+4. Open [Report 0 on gnoweb](https://onyx.testnets.gno.land/r/g1mnp6f8vyn2djjr4wnxp9q222v2rp54uy3t9dur/leaktrace:report/0). That is the same trace, filed on-chain, checked by the realm, and permanent.
+
+To see the rest, connect Adena on Onyx: register a dataset, issue licenses, and run **Confirm data leak from internet**, which searches the web and GitHub using only canary values.
+
+## Mainnet
+
+The realm was submitted to Gno.land mainnet (`gnoland-1`) at the same path, `gno.land/r/g1mnp6f8vyn2djjr4wnxp9q222v2rp54uy3t9dur/leaktrace`, in block 2326500. Mainnet currently parks new packages as inert until an approver enables them, so it shows as "waiting for a package approver" until then. Check the status with:
+
+```bash
+gnokey query vm/qpkgmeta_json -remote https://rpc.gno.land:443 -data "gno.land/r/g1mnp6f8vyn2djjr4wnxp9q222v2rp54uy3t9dur/leaktrace"
+```
+
+`scripts/mainnet-deploy.sh` is the deploy script.
 
 ## Live on the Gno.land testnet (Onyx)
 
@@ -51,6 +74,40 @@ Everything is browsable on gnoweb: the home page, each dataset, and each leak re
 ## Why a commitment and not the canaries
 
 If the canaries were public, a leaker could delete those rows before selling the file. Storing only a salted hash keeps them secret until the owner needs to prove a leak, and the reveal is checked by the chain itself, not by me.
+
+## Security model
+
+What the realm enforces by itself, with no trust in my service:
+
+- Only a dataset's owner can issue or revoke its licenses and file leak reports against them.
+- A report is accepted only if `sha256(salt + ":" + digests)` equals the commitment stored when the license was issued. The owner cannot invent canaries after the fact or pin a leak on a partner who never had them.
+- Only the licensed partner can sign for a copy, and only the accused partner can reply to a report, once.
+- Reports cannot be edited or deleted.
+
+What depends on the owner's off-chain tooling (the AI service):
+
+- Making the canaries and the partner copies, and keeping the salts secret until a report is filed.
+- Matching a leaked file. The realm checks that the revealed canaries belong to that license; it does not see the leaked file, so the evidence hash and the matched count are the owner's claim, and the partner's signed receipt and right of reply are the counterweight.
+
+Limits worth knowing:
+
+- Canaries prove which copy leaked, not who inside that partner leaked it, or that the partner was not itself breached. The report says "traced to", not "guilty".
+- A leaker who gets two partners' copies can diff them and strip the rows that differ. Collusion between partners is out of scope.
+- Filing a report reveals that license's salt and canaries on-chain. After that the license is burned: reissue a fresh copy if the partnership continues.
+
+### Why the demo salts are in this repo
+
+`ai/seed/` holds the demo vault: the salts, canaries and partner copies for the two demo licenses. They are public on purpose. Both licenses already have leak reports on Onyx, and filing a report reveals the salt and digests on-chain anyway, so nothing in the seed is secret any more. The seed lets anyone run the demo locally and seeds the hosted service's database on first start.
+
+It is also why the live internet sweep finds leaks on GitHub: the copies in this repo really are public copies of the fingerprinted files, so the sweep traces them, correctly, to Courier Co and Swift Logistics.
+
+A real owner's vault lives only in their own database (`DATABASE_URL`) and is never committed. `ai/data/` is gitignored for that reason.
+
+## What data it fits
+
+LeakTrace is built for record-style data with identifying fields: customer lists, loan applicants, card transactions, leads, patient or member records. A canary's fingerprint is built from its id, name, email and phone, so it survives renamed columns, reformatting and shuffling, and those are the files that get sold.
+
+It is not a fit for data without identifying fields, such as a table of recipes or prices. There the generator has nothing unique to plant and falls back to mixing real values, which makes weak canaries. Fingerprinting free text (documents, recipes, source code) needs different techniques and is out of scope.
 
 ## Layout
 
