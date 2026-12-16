@@ -17,15 +17,10 @@ No wallet needed for this part.
 
 To see the rest, connect Adena on Onyx: register a dataset, issue licenses, and run **Confirm data leak from internet**, which searches the web and GitHub using only canary values.
 
-## Mainnet
+## Live on Gno.land mainnet
 
-The realm was submitted to Gno.land mainnet (`gnoland-1`) at the same path, `gno.land/r/g1mnp6f8vyn2djjr4wnxp9q222v2rp54uy3t9dur/leaktrace`, in block 2326500. Mainnet currently parks new packages as inert until an approver enables them, so it shows as "waiting for a package approver" until then. Check the status with:
-
-```bash
-gnokey query vm/qpkgmeta_json -remote https://rpc.gno.land:443 -data "gno.land/r/g1mnp6f8vyn2djjr4wnxp9q222v2rp54uy3t9dur/leaktrace"
-```
-
-`scripts/mainnet-deploy.sh` is the deploy script.
+- Realm: [`gno.land/r/g1mnp6f8vyn2djjr4wnxp9q222v2rp54uy3t9dur/leaktrace`](https://gno.land/r/g1mnp6f8vyn2djjr4wnxp9q222v2rp54uy3t9dur/leaktrace) on `gnoland-1`
+- Deployed with `scripts/mainnet-deploy.sh`.
 
 ## Live on the Gno.land testnet (Onyx)
 
@@ -77,6 +72,8 @@ If the canaries were public, a leaker could delete those rows before selling the
 
 ## Security model
 
+In short: the chain guarantees that a report can only point at the partner who really received those canaries, and that nobody can change it later. It does not see the leaked file itself.
+
 What the realm enforces by itself, with no trust in my service:
 
 - Only a dataset's owner can issue or revoke its licenses and file leak reports against them.
@@ -105,9 +102,9 @@ A real owner's vault lives only in their own database (`DATABASE_URL`) and is ne
 
 ## What data it fits
 
-LeakTrace is built for record-style data with identifying fields: customer lists, loan applicants, card transactions, leads, patient or member records. A canary's fingerprint is built from its id, name, email and phone, so it survives renamed columns, reformatting and shuffling, and those are the files that get sold.
+Any table where rows have something of their own: customer lists, loan applicants, transactions and leads (fingerprinted by id, email and phone), but also product catalogues, listings or recipe tables, where Claude picks a column such as the product or dish name and invents new entries in the same style. A canary's fingerprint survives renamed columns, reformatting and shuffling.
 
-It is not a fit for data without identifying fields, such as a table of recipes or prices. There the generator has nothing unique to plant and falls back to mixing real values, which makes weak canaries. Fingerprinting free text (documents, recipes, source code) needs different techniques and is out of scope.
+It is not a fit for tables where no column is unique to a row (only categories, numbers and dates), or for free text such as documents and source code, which needs watermarking instead.
 
 ## Layout
 
@@ -123,12 +120,12 @@ It is not a fit for data without identifying fields, such as a table of recipes 
 
 The live service runs on Claude (`LEAKTRACE_AI=claude`). Each Claude step also has a rule-based version, used when no API key is set (local development and tests) and as a fallback if a Claude call fails; results always say which one produced them (`mapper: "claude"` or `"heuristic (fallback)"`, `author: "claude"` or `"template"`).
 
-- **Canary generator** (`ai/src/canary.ts`, rule-based by design so the master file never leaves the vault). Profiles each column (ids, names, emails, Nigerian phone formats, cities, amounts, dates) and makes fake rows in the same shapes: a fresh id with the same prefix, a made-up name, an email that matches the name, a phone with a real network prefix, amounts in the column's range. Each partner gets a different set, seeded from that license's salt. Set `CANARY_EMAIL_DOMAIN` to a domain you own so mail to a canary is a signal too. This step never sends data anywhere.
+- **Canary writer** (`designCanariesWithClaude` and `writeCanaryRowsWithClaude` in `ai/src/llm.ts`, checks in `ai/src/canary.ts`). When a dataset is filed, Claude reads its columns and writes a style note for each one (language, region, naming habits, formats), and picks the fingerprint columns. For each license it then writes fake rows in that style, so canaries blend in whether the file is loan applicants, a product catalogue or a chef's recipe table. Every row is checked in code before it is planted: right formats, numbers in range, and fingerprint values that match no real row, no other canary and no earlier license. Rows that fail are dropped. The built-in generator (`generateCanaries`) takes over if Claude is unreachable, for datasets with ids, emails or phones. Set `CANARY_EMAIL_DOMAIN` to a domain you own so mail to a canary is a signal too.
 - **Leak matcher** (`ai/src/matcher.ts`). Maps the leaked file's columns back to the schema (by value types and header names, or by Claude), detects a missing header, normalises emails, phones and names, finds each partner's canaries and scores the match. Confidence is `1 - 0.3^evidence`, where an email hit counts 1, a phone 0.9, an id 0.8, a name 0.5, so 1 strong canary gives 70%, 2 give 91%, 3 give 97%. If several partners' canaries show up, everyone's confidence drops so the owner looks closer.
 - **Confirm data leak from internet** (`ai/src/search.ts`). Uses only canary values as search terms, so real customer data never reaches a search service. Sources: web search (Claude's web search tool), GitHub code search (`GITHUB_TOKEN`), a paste feed folder (`data/paste-feed/`, a local mirror for the demo) and the canary inbox (`POST /api/inbox` webhook). The paste feed is for local demos only; production sets `LEAKTRACE_PASTE_FEED=off`, so a live sweep reports only real sources. Every candidate page is downloaded and run through the matcher here, so the verdict never rests on the model's word. The answer is "match found" with evidence, or "no match in the sources checked", never "not leaked".
 - **Investigator** (`ai/src/investigator.ts`). Reads the realm (license, the partner's signed receipt, earlier reports) and drafts the report note. The owner edits it and signs with Adena; nothing is filed automatically.
 
-What Claude sees: the original schema's column names and types (no values), the header and first rows of the leaked file (already public), canary search terms, and hit metadata. Never the master file or the salts.
+What Claude sees: the original schema's column names and types; for canary writing, the shape of each column's values with letters and digits masked ("Egusi soup" becomes "Aaaaa aaaa"), number and date ranges, and the values of category columns (such as a list of states); the header and first rows of the leaked file (already public); canary search terms; and hit metadata. Never the master file or the salts. An owner who wants closer style matching can opt in to sending a few real example rows with `CANARY_STYLE_ROWS=3`.
 
 ## Run it locally
 
