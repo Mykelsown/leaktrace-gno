@@ -21,7 +21,7 @@ No wallet needed for this part.
 
 ![The LeakTrace realm on Gno.land mainnet: 2 datasets, 3 licenses, 1 leak report](docs/screenshots/mainnet-realm.png)
 
-To see the rest, connect Adena on Gno.land mainnet: register a dataset, issue licenses, and run **Confirm data leak from internet**, which searches the web and GitHub using only canary values.
+To see the rest, connect Adena on Gno.land mainnet: register a dataset, issue licenses, and run **Confirm data leak from internet**, which searches the web and GitHub using only canary values. Then switch to the partner's wallet and press **Get my copy** in the Partner tab: only that wallet can download its copy, by signing for it on-chain.
 
 ## Live on Gno.land mainnet
 
@@ -59,7 +59,13 @@ The full flow was first run on the Onyx testnet, and those records stay public:
 
 1. **Register a dataset.** The owner records the sha256 hash of the clean master file on-chain.
 2. **Issue a license per partner.** Each partner gets their own copy with a few realistic fake records hidden inside (canaries). The realm stores only a commitment: `sha256(salt + ":" + canary digests)`. The canaries stay secret, so a leaker cannot find and strip them.
-3. **Partner signs for their copy.** Only the partner's wallet can download its copy. In the Partner tab, the browser makes a one-time nonce and the partner calls `AcknowledgeCopy` with `sha256("leaktrace-copy-v1:" + copyHash + ":" + nonce)`. The AI service releases the file only when that exact value is on-chain for the license, and only once per nonce. The owner's side of the app has no download button, so the owner never handles the partner's copy through the app. After delivery the nonce is published, so anyone can recompute the value and see that the partner signed for that exact copy.
+3. **Only the partner gets their copy, and signs for it.** The owner's side of the app has no download button. The partner connects their own wallet, opens the Partner tab and presses **Get my copy**:
+   1. The browser makes a random one-time nonce.
+   2. The partner signs `AcknowledgeCopy` in Adena with `sha256("leaktrace-copy-v1:" + copyHash + ":" + nonce)`. The realm lets only the license's partner call it.
+   3. The browser sends the nonce to the AI service, which releases the file only if that exact value is on-chain for an active license, and only once per nonce.
+   4. The browser checks the file against `copyHash` before saving it.
+
+   One signature does two jobs: it proves this wallet asked for the copy, and it is the partner's public receipt for that exact file. After delivery the service publishes the nonce, so anyone can recompute the value and check it against the chain. Every download is a new signature, so it costs the partner a small transaction fee.
 4. **Trace a leak.** When a leaked file turns up, the matcher finds the canaries in it. The owner files a leak report and reveals the salt and digests. The realm recomputes the commitment and only accepts the report if it matches that partner's license. Reports can never be edited or deleted.
 5. **Right of reply.** The accused partner can post one public response to each report.
 
@@ -71,7 +77,7 @@ Everything is browsable on gnoweb: the home page, each dataset, and each leak re
 |---|---|---|
 | `RegisterDataset(name, dataHash, rows)` | anyone | Creates a dataset owned by the caller |
 | `IssueLicense(datasetID, partner, label, commitment)` | dataset owner | Licenses one fingerprinted copy to a partner address |
-| `AcknowledgeCopy(licenseID, copyHash)` | licensed partner | Signed receipt for the copy received |
+| `AcknowledgeCopy(licenseID, copyHash)` | licensed partner | Signed receipt for the copy. The web app signs a one-time request bound to the copy's hash, which also unlocks the download |
 | `RevokeLicense(licenseID)` | dataset owner | Ends a license, history stays |
 | `FileLeakReport(licenseID, salt, digests, matched, confidence, evidenceHash, source, note)` | dataset owner | Verifies revealed canaries against the license and files a permanent report |
 | `RespondToReport(reportID, response)` | accused partner | One public response |
@@ -93,7 +99,7 @@ What the realm enforces by itself, with no trust in my service:
 
 - Only a dataset's owner can issue or revoke its licenses and file leak reports against them.
 - A report is accepted only if `sha256(salt + ":" + digests)` equals the commitment stored when the license was issued. The owner cannot invent canaries after the fact or pin a leak on a partner who never had them.
-- Only the licensed partner can sign for a copy, and only the accused partner can reply to a report, once.
+- Only the licensed partner can sign for a copy (and so unlock its download), and only the accused partner can reply to a report, once.
 - Reports cannot be edited or deleted.
 
 What depends on the owner's off-chain tooling (the AI service):
@@ -168,7 +174,7 @@ cd web && cp .env.example .env && npm install && npm run dev
 
 In Adena, add a custom network with chain ID `dev` and RPC `http://127.0.0.1:26657`, and import gnodev's test1 key (its mnemonic is printed when gnodev starts) as the owner. Make a second account for the partner and fund it (`gnodev local -add-account <g1 address>=10000000000ugnot ./realm`).
 
-`scripts/e2e-local.sh` runs the whole flow from the command line: register, two licenses, the partner's receipt, a leaked copy with renamed columns, reformatted phones, no header and dropped rows, the trace, a wrong reveal that the realm rejects, the real report, the partner's reply, and an internet scan that finds the paste.
+`scripts/e2e-local.sh` runs the whole flow from the command line: register, two licenses, the owner refused the partner's copy (HTTP 403), the partner's signed request and download, a leaked copy with renamed columns, reformatted phones, no header and dropped rows, the trace, a wrong reveal that the realm rejects, the real report, the partner's reply, and an internet scan that finds the paste.
 
 ## Tests
 
