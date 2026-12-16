@@ -623,7 +623,9 @@
     overflow-x: auto;
   }
   .lp-specimen td:nth-child(3),
-  .lp-specimen th:nth-child(3) {
+  .lp-specimen th:nth-child(3),
+  .lp-specimen td:nth-child(4),
+  .lp-specimen th:nth-child(4) {
     display: none;
   }
   .lp-problem {

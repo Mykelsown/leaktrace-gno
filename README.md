@@ -15,6 +15,10 @@ No wallet needed for this part.
 3. Drop it on **Leak check**. It comes back traced to Courier Co, 4 of 5 canaries found, 99% confidence, with the column mapping it used.
 4. Open [Report 0 on gnoweb](https://onyx.testnets.gno.land/r/g1mnp6f8vyn2djjr4wnxp9q222v2rp54uy3t9dur/leaktrace:report/0). That is the same trace, filed on-chain, checked by the realm, and permanent.
 
+| Landing page | Leak check on `demo-leak.csv` | The same trace, filed on-chain |
+|---|---|---|
+| ![Landing page](docs/screenshots/landing.png) | ![Case report: traced to Courier Co, 4 of 5 canaries, 99%](docs/screenshots/trace.png) | ![Leak report 0 on gnoweb](docs/screenshots/gnoweb-report.png) |
+
 To see the rest, connect Adena on Onyx: register a dataset, issue licenses, and run **Confirm data leak from internet**, which searches the web and GitHub using only canary values.
 
 ## Live on Gno.land mainnet

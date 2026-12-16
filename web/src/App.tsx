@@ -23,7 +23,7 @@ const NET = networkName(config.chainId);
 
 function Totals() {
   const { state } = useStore();
-  const n = (v?: unknown[]) => (v ? String(v.length).padStart(2, "0") : "--");
+  const n = (v?: unknown[]) => (v ? String(v.length) : "--");
   return (
     <aside className="totals">
       <div className="totals-head">Case totals, live from chain</div>
