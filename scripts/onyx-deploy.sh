@@ -44,6 +44,26 @@ tx() { # tx <key> <password> <gas> <gnokey maketx args...>
 call() { local key=$1 pw=$2 func=$3; shift 3; local a=(); for x in "$@"; do a+=(-args "$x"); done
   tx "$key" "$pw" 30000000 call -pkgpath "$P" -func "$func" "${a[@]}"; }
 post() { curl -sf -X POST "$AI$1" -H 'content-type: application/json' -d "$2"; }
+# The partner's copy is released only after the partner wallet signs a
+# one-time request on-chain: AcknowledgeCopy with
+# sha256("leaktrace-copy-v1:" + copyHash + ":" + nonce). The same signature is
+# the partner's receipt for that exact file.
+partner_copy() { # partner_copy <vault license json> <chain license id> <out file>
+  local lic=$1 cl=$2 out=$3 nonce copyh ticket code
+  nonce=$(openssl rand -hex 32)
+  copyh=$(jq -r .copyHash <<<"$lic")
+  ticket=$(printf 'leaktrace-copy-v1:%s:%s' "$copyh" "$nonce" | sha256sum | cut -d' ' -f1)
+  call "$PARTNER_KEY" "$PPW" AcknowledgeCopy "$cl" "$ticket"
+  for _ in $(seq 1 15); do # 425 until the RPC shows the signed request
+    code=$(curl -s -o "$out" -w '%{http_code}' "$AI/api/licenses/$(jq -r .id <<<"$lic")/copy.csv?nonce=$nonce")
+    [ "$code" = 200 ] && break
+    sleep 3
+  done
+  [ "$code" = 200 ] || { echo "copy download failed: HTTP $code"; exit 1; }
+  [ "$(sha256sum "$out" | cut -d' ' -f1)" = "$copyh" ] || { echo "copy does not match its hash on record"; exit 1; }
+  echo "partner signed for and downloaded copy ${copyh:0:12}..."
+}
+
 state() { # retries: query nodes can lag a block or two behind a fresh tx
   local raw=""
   for _ in 1 2 3 4 5 6; do
@@ -85,11 +105,14 @@ for L in "$L1" "$L2"; do
   post "/api/licenses/$(jq -r .id <<<"$L")/link" "{\"chainLicenseId\":$CL}" >/dev/null && echo "$(jq -r .label <<<"$L") -> license $CL"
 done
 CL1=$(state "[.licenses[] | select(.commitment==\"$(jq -r .commitment <<<"$L1")\")][0].id")
-curl -sf "$AI/api/licenses/$(jq -r .id <<<"$L1")/copy.csv" -o "$TMP/copy.csv"
-
 if [ -n "$PARTNER" ]; then
-  step "5c. partner signs for their copy"
-  call "$PARTNER_KEY" "$PPW" AcknowledgeCopy "$CL1" "$(sha256sum "$TMP/copy.csv" | cut -d' ' -f1)"
+  step "5c. partner signs a one-time request on-chain and downloads their copy"
+  partner_copy "$L1" "$CL1" "$TMP/copy.csv"
+else
+  # No partner key, so nobody can sign for the copy. To stage the demo leak,
+  # the owner reads Courier Co's copy from its own local vault.
+  step "5c. no partner key: staging the leak from the owner's local vault copy"
+  cp "$DATA/files/$(jq -r --arg id "$(jq -r .id <<<"$L1")" '.licenses[] | select(.id==$id) | .copyFile' "$DATA/vault.json")" "$TMP/copy.csv"
 fi
 
 step "5d. the copy leaks and gets traced"

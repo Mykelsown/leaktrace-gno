@@ -50,6 +50,26 @@ call() { local key=$1 pw=$2 func=$3; shift 3; local a=(); for x in "$@"; do a+=(
   tx "$key" "$pw" 30000000 call -pkgpath "$P" -func "$func" "${a[@]}"; }
 post() { curl -sf -X POST "$AI$1" -H 'content-type: application/json' -d "$2"; }
 balance() { gnokey query "bank/balances/$1" -remote "$R" | sed -n 's/^data: "\([0-9]*\)ugnot"$/\1/p'; }
+# The partner's copy is released only after the partner wallet signs a
+# one-time request on-chain: AcknowledgeCopy with
+# sha256("leaktrace-copy-v1:" + copyHash + ":" + nonce). The same signature is
+# the partner's receipt for that exact file.
+partner_copy() { # partner_copy <vault license json> <chain license id> <out file>
+  local lic=$1 cl=$2 out=$3 nonce copyh ticket code
+  nonce=$(openssl rand -hex 32)
+  copyh=$(jq -r .copyHash <<<"$lic")
+  ticket=$(printf 'leaktrace-copy-v1:%s:%s' "$copyh" "$nonce" | sha256sum | cut -d' ' -f1)
+  call "$PARTNER_KEY" "$PPW" AcknowledgeCopy "$cl" "$ticket"
+  for _ in $(seq 1 15); do # 425 until the RPC shows the signed request
+    code=$(curl -s -o "$out" -w '%{http_code}' "$AI/api/licenses/$(jq -r .id <<<"$lic")/copy.csv?nonce=$nonce")
+    [ "$code" = 200 ] && break
+    sleep 3
+  done
+  [ "$code" = 200 ] || { echo "copy download failed: HTTP $code"; exit 1; }
+  [ "$(sha256sum "$out" | cut -d' ' -f1)" = "$copyh" ] || { echo "copy does not match its hash on record"; exit 1; }
+  echo "partner signed for and downloaded copy ${copyh:0:12}..."
+}
+
 state() { local raw=""
   for _ in 1 2 3 4 5 6; do
     raw=$(gnokey query vm/qeval -remote "$R" -data "$P.StateJSON()" 2>/dev/null | sed -n 's/^data: (\(.*\) string)$/\1/p') && [ -n "$raw" ] && break
@@ -79,12 +99,10 @@ C=$(jq -r .commitment <<<"$L")
 call "$KEY" "$PW" IssueLicense "$CDS" "$PARTNER" "$LABEL" "$C"
 CL=$(found "[.licenses[] | select(.commitment==\"$C\")][0].id")
 post "/api/licenses/$(jq -r .id <<<"$L")/link" "{\"chainLicenseId\":$CL}" >/dev/null && echo "$LABEL -> license $CL"
-curl -sf "$AI/api/licenses/$(jq -r .id <<<"$L")/copy.csv" -o "$TMP/copy.csv"
-cp "$TMP/copy.csv" "$ROOT/sample-data/partner-copy.csv"
 
-step "3. partner signs for their copy"
-call "$PARTNER_KEY" "$PPW" AcknowledgeCopy "$CL" "$(sha256sum "$TMP/copy.csv" | cut -d' ' -f1)"
-found ".licenses[] | select(.id==$CL) | .copyHash | select(. != \"\")" >/dev/null && echo "receipt on-chain"
+step "3. partner signs a one-time request on-chain and downloads their copy"
+partner_copy "$L" "$CL" "$TMP/copy.csv"
+cp "$TMP/copy.csv" "$ROOT/sample-data/partner-copy.csv"
 
 step "4. the copy leaks and gets traced"
 python3 - "$TMP/copy.csv" "$TMP/leak.csv" <<'PY'
