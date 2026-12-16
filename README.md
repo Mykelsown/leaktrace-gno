@@ -13,22 +13,28 @@ No wallet needed for this part.
 1. Open [leaktrace-1.netlify.app/app](https://leaktrace-1.netlify.app/app).
 2. Download [`sample-data/demo-leak.csv`](sample-data/demo-leak.csv). It is a leaked copy of the demo dataset with the columns renamed, no header row, phones reformatted and rows dropped.
 3. Drop it on **Leak check**. It comes back traced to Courier Co, 4 of 5 canaries found, 99% confidence, with the column mapping it used.
-4. Open [Report 0 on gnoweb](https://onyx.testnets.gno.land/r/g1mnp6f8vyn2djjr4wnxp9q222v2rp54uy3t9dur/leaktrace:report/0). That is the same trace, filed on-chain, checked by the realm, and permanent.
+4. Open [Report 0 on gnoweb](https://onyx.testnets.gno.land/r/g1mnp6f8vyn2djjr4wnxp9q222v2rp54uy3t9dur/leaktrace:report/0) (Onyx testnet). That is the same trace, filed on-chain, checked by the realm, and permanent.
 
 | Landing page | Leak check on `demo-leak.csv` | The same trace, filed on-chain |
 |---|---|---|
 | ![Landing page](docs/screenshots/landing.png) | ![Case report: traced to Courier Co, 4 of 5 canaries, 99%](docs/screenshots/trace.png) | ![Leak report 0 on gnoweb](docs/screenshots/gnoweb-report.png) |
 
-To see the rest, connect Adena on Onyx: register a dataset, issue licenses, and run **Confirm data leak from internet**, which searches the web and GitHub using only canary values.
+To see the rest, connect Adena on Gno.land mainnet: register a dataset, issue licenses, and run **Confirm data leak from internet**, which searches the web and GitHub using only canary values.
 
 ## Live on Gno.land mainnet
 
-- Realm: [`gno.land/r/g1mnp6f8vyn2djjr4wnxp9q222v2rp54uy3t9dur/leaktrace`](https://gno.land/r/g1mnp6f8vyn2djjr4wnxp9q222v2rp54uy3t9dur/leaktrace) on `gnoland-1`
+- Live app: [leaktrace-1.netlify.app](https://leaktrace-1.netlify.app/), on mainnet (`gnoland-1`). Connect Adena on Gno.land mainnet. The AI service runs on Render on Claude (`claude-opus-5-5`), with its vault in Postgres. `/api/health` on the service reports the live AI mode and chain.
+- Realm: [`gno.land/r/g1mnp6f8vyn2djjr4wnxp9q222v2rp54uy3t9dur/leaktrace`](https://gno.land/r/g1mnp6f8vyn2djjr4wnxp9q222v2rp54uy3t9dur/leaktrace)
 - Deployed with `scripts/mainnet-deploy.sh`.
 
-## Live on the Gno.land testnet (Onyx)
+How to tell the two deployments apart: the realm path is the same on both chains, because it comes from the deployer's address. The host is what differs: `gno.land/r/...` is mainnet, `onyx.testnets.gno.land/r/...` is the Onyx testnet.
 
-- Live app: [leaktrace-1.netlify.app](https://leaktrace-1.netlify.app/) (connect Adena on the Onyx network). The AI service runs on Render on Claude (`claude-opus-5-5`), with its vault in Postgres. `/api/health` on the service reports the live AI mode.
+The vault keeps each record's on-chain id per chain, so the same service can serve either network (set `GNO_CHAIN_ID` and `GNO_RPC` on the AI service, and `VITE_GNO_CHAIN_ID`, `VITE_GNO_RPC` and `VITE_GNOWEB_URL` on the web app).
+
+## Testnet demo (Onyx)
+
+The full flow was first run on the Onyx testnet, and those records stay public:
+
 - Realm: [`gno.land/r/g1mnp6f8vyn2djjr4wnxp9q222v2rp54uy3t9dur/leaktrace`](https://onyx.testnets.gno.land/r/g1mnp6f8vyn2djjr4wnxp9q222v2rp54uy3t9dur/leaktrace)
 - Demo dataset: [Lagos loan applicants Q4](https://onyx.testnets.gno.land/r/g1mnp6f8vyn2djjr4wnxp9q222v2rp54uy3t9dur/leaktrace:dataset/0)
 - Demo leak report: [Report 0](https://onyx.testnets.gno.land/r/g1mnp6f8vyn2djjr4wnxp9q222v2rp54uy3t9dur/leaktrace:report/0), traced to Courier Co, 4 of 5 canaries, checked on-chain

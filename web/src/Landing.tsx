@@ -120,8 +120,12 @@ function Evidence() {
         <article className="lp-report">
           {failed ? (
             <p className="lp-muted">The chain did not answer just now. The records are still public on gnoweb.</p>
-          ) : !report ? (
+          ) : !state ? (
             <p className="lp-muted">Reading the realm…</p>
+          ) : !report ? (
+            <p className="lp-muted">
+              No leak report has been filed on {NET} yet. When one is, it appears here, read straight from the realm.
+            </p>
           ) : (
             <>
               <header>

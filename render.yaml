@@ -16,9 +16,9 @@ services:
       - key: NODE_VERSION
         value: "22"
       - key: GNO_RPC
-        value: https://rpc.onyx.testnets.gno.land:443
+        value: https://rpc.gno.land:443
       - key: GNO_CHAIN_ID
-        value: onyx-1
+        value: gnoland-1
       - key: GNO_PKGPATH
         value: gno.land/r/g1mnp6f8vyn2djjr4wnxp9q222v2rp54uy3t9dur/leaktrace
       - key: LEAKTRACE_DATA

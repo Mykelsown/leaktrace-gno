@@ -1,5 +1,7 @@
 # Netlify serves the web app (Add new site > Import from GitHub, pick this repo).
-# It talks to the Onyx testnet directly and to the AI service on Render.
+# It talks to Gno.land mainnet directly and to the AI service on Render.
+# For the Onyx testnet use chain onyx-1, RPC https://rpc.onyx.testnets.gno.land:443
+# and gnoweb https://onyx.testnets.gno.land (and the same on the AI service).
 [build]
   base = "web"
   command = "npm run build"
@@ -7,9 +9,10 @@
 
 [build.environment]
   NODE_VERSION = "22"
-  VITE_GNO_CHAIN_ID = "onyx-1"
-  VITE_GNO_RPC = "https://rpc.onyx.testnets.gno.land:443"
-  VITE_GNOWEB_URL = "https://onyx.testnets.gno.land"
+  VITE_GNO_CHAIN_ID = "gnoland-1"
+  VITE_GNO_RPC = "https://rpc.gno.land:443"
+  VITE_GNOWEB_URL = "https://gno.land"
+  VITE_GAS_FEE = "200000"
   VITE_GNO_PKGPATH = "gno.land/r/g1mnp6f8vyn2djjr4wnxp9q222v2rp54uy3t9dur/leaktrace"
   VITE_AI_URL = "https://leaktrace-ai-zryr.onrender.com"
 

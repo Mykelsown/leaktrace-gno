@@ -255,3 +255,33 @@ test("a real-world name alone is not a canary hit", async () => {
   const leaked: Table = { header: other.header, rows: a.map((c) => [c.values.dish.toUpperCase(), "Hausa", "sorrel leaves", "daddawa", "50 min", "6"]) };
   assert.equal((await matchLeak(leaked, profile, [{ licenseId: 0, label: "Restaurant A", canaries: a }])).best?.matched, 2);
 });
+
+test("vault keeps on-chain ids per chain", () => {
+  const dir = mkdtempSync(join(tmpdir(), "lt-chains-"));
+  const seed = join(here, "../seed");
+  const prev = { chain: process.env.GNO_CHAIN_ID, seed: process.env.LEAKTRACE_SEED };
+  try {
+    process.env.LEAKTRACE_SEED = seed;
+    process.env.GNO_CHAIN_ID = "onyx-1";
+    const onyx = new Vault(dir);
+    assert.equal(onyx.datasets()[0].chainDatasetId, 0); // seed records were made on Onyx
+
+    process.env.GNO_CHAIN_ID = "gnoland-1";
+    const main = new Vault(dir);
+    const d = main.datasets()[0];
+    assert.equal(d.chainDatasetId, null); // not on mainnet yet
+    main.updateDataset(d.id, { chainDatasetId: 7 });
+    main.updateLicense(main.licenses()[0].id, { chainLicenseId: 3 });
+
+    assert.equal(new Vault(dir).datasets()[0].chainDatasetId, 7);
+    process.env.GNO_CHAIN_ID = "onyx-1";
+    const back = new Vault(dir);
+    assert.equal(back.datasets()[0].chainDatasetId, 0); // the Onyx link survives
+    assert.equal(back.licenses()[0].chainLicenseId, 0);
+  } finally {
+    process.env.GNO_CHAIN_ID = prev.chain;
+    process.env.LEAKTRACE_SEED = prev.seed;
+    if (prev.chain === undefined) delete process.env.GNO_CHAIN_ID;
+    if (prev.seed === undefined) delete process.env.LEAKTRACE_SEED;
+  }
+});

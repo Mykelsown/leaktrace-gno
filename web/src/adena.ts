@@ -54,7 +54,7 @@ export async function callRealm(caller: string, func: string, args: (string | nu
         value: { caller, send: "", pkg_path: config.pkgPath, func, args: args.map(String) },
       },
     ],
-    gasFee: 1_000_000,
+    gasFee: config.gasFee,
     gasWanted,
   });
   if (res.status !== "success") {

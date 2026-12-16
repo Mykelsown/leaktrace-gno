@@ -17,6 +17,7 @@ export type VaultLicense = {
   salt: string;
   canaries: Canary[];
   canaryAuthor?: "claude" | "rules";
+  links?: Record<string, number>; // chain id -> license id on that chain
   digests: string[];
   commitment: string;
   copyHash: string;
@@ -33,6 +34,7 @@ export type VaultDataset = {
   file: string;
   profile: ColumnProfile[];
   canaryDesign?: "claude" | "rules";
+  links?: Record<string, number>; // chain id -> dataset id on that chain
   createdAt: string;
 };
 
@@ -68,6 +70,7 @@ export class Vault {
     }
     this.data = JSON.parse(rows.get("vault")!);
     this.data.inbox ??= [];
+    this.useChain();
     for (const [k, v] of rows) if (k.startsWith("file:")) this.files.set(k.slice(5), v);
     this.db = db;
   }
@@ -95,6 +98,25 @@ export class Vault {
     if (!existsSync(f) && seed && existsSync(join(seed, "vault.json"))) cpSync(seed, this.dir, { recursive: true });
     this.data = existsSync(f) ? JSON.parse(readFileSync(f, "utf8")) : { datasets: [], licenses: [], inbox: [] };
     this.data.inbox ??= [];
+    this.useChain();
+  }
+
+  // The same vault can serve several chains (testnet and mainnet). Each
+  // record keeps its on-chain id per chain in links; chainDatasetId and
+  // chainLicenseId always show the id on the chain this service runs
+  // against (GNO_CHAIN_ID), or null if it was never put there.
+  readonly chain = process.env.GNO_CHAIN_ID || "dev";
+  private useChain() {
+    // records made before links existed were all made on this chain
+    const legacy = process.env.LEAKTRACE_LEGACY_CHAIN || "onyx-1";
+    for (const d of this.data.datasets) {
+      d.links ??= d.chainDatasetId !== null ? { [legacy]: d.chainDatasetId } : {};
+      d.chainDatasetId = d.links[this.chain] ?? null;
+    }
+    for (const l of this.data.licenses) {
+      l.links ??= l.chainLicenseId !== null ? { [legacy]: l.chainLicenseId } : {};
+      l.chainLicenseId = l.links[this.chain] ?? null;
+    }
   }
 
   private save() {
@@ -145,6 +167,11 @@ export class Vault {
     const d = this.dataset(id);
     if (!d) throw new Error("dataset not found");
     Object.assign(d, patch);
+    if (patch.chainDatasetId !== undefined) {
+      d.links ??= {};
+      if (patch.chainDatasetId === null) delete d.links[this.chain];
+      else d.links[this.chain] = patch.chainDatasetId;
+    }
     this.save();
     return d;
   }
@@ -163,6 +190,11 @@ export class Vault {
     const l = this.license(id);
     if (!l) throw new Error("license not found");
     Object.assign(l, patch);
+    if (patch.chainLicenseId !== undefined) {
+      l.links ??= {};
+      if (patch.chainLicenseId === null) delete l.links[this.chain];
+      else l.links[this.chain] = patch.chainLicenseId;
+    }
     this.save();
     return l;
   }
