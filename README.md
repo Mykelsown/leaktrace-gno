@@ -6,7 +6,7 @@ Companies send the same customer file to delivery firms, credit bureaus and AI v
 
 ## Live on the Gno.land testnet (Onyx)
 
-- Live app: [leaktrace-1.netlify.app](https://leaktrace-1.netlify.app/) (connect Adena on the Onyx network). The AI service runs on Render with its vault in Postgres.
+- Live app: [leaktrace-1.netlify.app](https://leaktrace-1.netlify.app/) (connect Adena on the Onyx network). The AI service runs on Render on Claude (`claude-opus-5-5`), with its vault in Postgres. `/api/health` on the service reports the live AI mode.
 - Realm: [`gno.land/r/g1mnp6f8vyn2djjr4wnxp9q222v2rp54uy3t9dur/leaktrace`](https://onyx.testnets.gno.land/r/g1mnp6f8vyn2djjr4wnxp9q222v2rp54uy3t9dur/leaktrace)
 - Demo dataset: [Lagos loan applicants Q4](https://onyx.testnets.gno.land/r/g1mnp6f8vyn2djjr4wnxp9q222v2rp54uy3t9dur/leaktrace:dataset/0)
 - Demo leak report: [Report 0](https://onyx.testnets.gno.land/r/g1mnp6f8vyn2djjr4wnxp9q222v2rp54uy3t9dur/leaktrace:report/0), traced to Courier Co, 4 of 5 canaries, checked on-chain
@@ -58,17 +58,17 @@ If the canaries were public, a leaker could delete those rows before selling the
 |---|---|
 | `realm/` | The Gno realm: licenses, commitments, leak reports, gnoweb pages |
 | `ai/` | AI service (Node + TypeScript): owner's vault, canary generator, leak matcher, internet scan, report drafts |
-| `web/` | Web app (React + Tailwind, Adena wallet): data owner, partner and trace-a-leak screens |
+| `web/` | Web app (React + Vite, Adena wallet): data owner, partner and trace-a-leak screens |
 | `scripts/e2e-local.sh` | The whole flow on a local gnodev chain with gnokey + the AI service |
 | `sample-data/` | Demo CSVs (customers, loan applicants, card transactions) |
 
 ## The AI layer
 
-Mock-first: each piece has a heuristic version that runs with no API key, and a Claude version behind the same interface (`LEAKTRACE_AI=claude`).
+The live service runs on Claude (`LEAKTRACE_AI=claude`). Each Claude step also has a rule-based version, used when no API key is set (local development and tests) and as a fallback if a Claude call fails; results always say which one produced them (`mapper: "claude"` or `"heuristic (fallback)"`, `author: "claude"` or `"template"`).
 
-- **Canary generator** (`ai/src/canary.ts`). Profiles each column (ids, names, emails, Nigerian phone formats, cities, amounts, dates) and makes fake rows in the same shapes: a fresh id with the same prefix, a made-up name, an email that matches the name, a phone with a real network prefix, amounts in the column's range. Each partner gets a different set, seeded from that license's salt. Set `CANARY_EMAIL_DOMAIN` to a domain you own so mail to a canary is a signal too. This step never sends data anywhere.
+- **Canary generator** (`ai/src/canary.ts`, rule-based by design so the master file never leaves the vault). Profiles each column (ids, names, emails, Nigerian phone formats, cities, amounts, dates) and makes fake rows in the same shapes: a fresh id with the same prefix, a made-up name, an email that matches the name, a phone with a real network prefix, amounts in the column's range. Each partner gets a different set, seeded from that license's salt. Set `CANARY_EMAIL_DOMAIN` to a domain you own so mail to a canary is a signal too. This step never sends data anywhere.
 - **Leak matcher** (`ai/src/matcher.ts`). Maps the leaked file's columns back to the schema (by value types and header names, or by Claude), detects a missing header, normalises emails, phones and names, finds each partner's canaries and scores the match. Confidence is `1 - 0.3^evidence`, where an email hit counts 1, a phone 0.9, an id 0.8, a name 0.5, so 1 strong canary gives 70%, 2 give 91%, 3 give 97%. If several partners' canaries show up, everyone's confidence drops so the owner looks closer.
-- **Confirm data leak from internet** (`ai/src/search.ts`). Uses only canary values as search terms, so real customer data never reaches a search service. Sources: web search (Claude's web search tool), GitHub code search (`GITHUB_TOKEN`), a paste feed folder (`data/paste-feed/`, a local mirror for the demo) and the canary inbox (`POST /api/inbox` webhook). Every candidate page is downloaded and run through the matcher here, so the verdict never rests on the model's word. The answer is "match found" with evidence, or "no match in the sources checked", never "not leaked".
+- **Confirm data leak from internet** (`ai/src/search.ts`). Uses only canary values as search terms, so real customer data never reaches a search service. Sources: web search (Claude's web search tool), GitHub code search (`GITHUB_TOKEN`), a paste feed folder (`data/paste-feed/`, a local mirror for the demo) and the canary inbox (`POST /api/inbox` webhook). The paste feed is for local demos only; production sets `LEAKTRACE_PASTE_FEED=off`, so a live sweep reports only real sources. Every candidate page is downloaded and run through the matcher here, so the verdict never rests on the model's word. The answer is "match found" with evidence, or "no match in the sources checked", never "not leaked".
 - **Investigator** (`ai/src/investigator.ts`). Reads the realm (license, the partner's signed receipt, earlier reports) and drafts the report note. The owner edits it and signs with Adena; nothing is filed automatically.
 
 What Claude sees: the original schema's column names and types (no values), the header and first rows of the leaked file (already public), canary search terms, and hit metadata. Never the master file or the salts.
