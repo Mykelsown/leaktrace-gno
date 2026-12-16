@@ -54,6 +54,8 @@ async function putLicenseOnChain(l: VaultLicense, chainDatasetId: number, owner:
     await ai("POST", `/api/licenses/${l.id}/link`, { chainLicenseId: match.id });
     return { found: `Already on-chain as license ${no(match.id)}; linked.` };
   }
+  const held = s.licenses.find((x) => x.datasetId === chainDatasetId && x.partner === l.partner && x.status === "active");
+  if (held) throw new Error(`This wallet already holds license ${no(held.id)} ("${held.label}") for this dataset, so this one was not issued. Revoke that license first.`);
   const r = await callRealm(owner, "IssueLicense", [chainDatasetId, l.partner, l.label, l.commitment]);
   await linkLicense(l);
   return r;
@@ -113,6 +115,11 @@ function FileSheet() {
     if (!/^g1[0-9a-z]{38}$/.test(issue.partner)) return setFormError("Partner wallet must be a g1… address.");
     if (!issue.label.trim()) return setFormError("Give the partner a name.");
     if (!(n >= 2 && n <= 16)) return setFormError("Use between 2 and 16 canaries.");
+    // one license per wallet per dataset; the AI service checks this too
+    const held = state?.licenses.find((x) => x.datasetId === d.chainDatasetId && x.partner === issue.partner && x.status === "active");
+    if (held) return setFormError(`This wallet already holds license ${no(held.id)} ("${held.label}") for this dataset. Revoke it first to issue a new one.`);
+    if (d.licenses.some((l) => l.partner === issue.partner && l.chainLicenseId === null))
+      return setFormError("A license for this wallet is prepared but not on-chain yet. Put that one on-chain from the case register instead.");
     const ok = await licTx.run(`Issue license to ${issue.label.trim()}`, async () => {
       const l = await ai<VaultLicense>("POST", `/api/datasets/${d.id}/licenses`, { partner: issue.partner, label: issue.label.trim(), canaries: n });
       const r = await callRealm(address!, "IssueLicense", [d.chainDatasetId!, l.partner, l.label, l.commitment]);

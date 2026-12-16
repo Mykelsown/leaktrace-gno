@@ -150,7 +150,14 @@ test("API: register, license, copy, match and scan the paste feed", async () => 
     assert.match(lic.commitment, /^[0-9a-f]{64}$/);
     assert.equal(lic.salt, undefined, "salt must never leave the vault through the list API");
     await post(`/api/licenses/${lic.id}/link`, { chainLicenseId: 0 });
-    await post(`/api/datasets/${ds.id}/licenses`, { partner, label: "Bureau", canaries: 4 });
+    const bureau = "g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5";
+    await post(`/api/datasets/${ds.id}/licenses`, { partner: bureau, label: "Bureau", canaries: 4 });
+
+    // one license per wallet per dataset
+    const issue = (who: string, label: string) =>
+      fetch(`${base}/api/datasets/${ds.id}/licenses`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ partner: who, label, canaries: 4 }) });
+    assert.equal((await issue(partner, "Courier Co again")).status, 503, "can't check the chain, so no second license");
+    assert.equal((await issue(bureau, "Bureau again")).status, 409, "the wallet's first license is not on-chain yet");
 
     // only the partner's signed request on-chain unlocks the copy
     const copyUrl = `${base}/api/licenses/${lic.id}/copy.csv`;
@@ -161,6 +168,9 @@ test("API: register, license, copy, match and scan the paste feed", async () => 
       issuedHeight: 1, copyHash: "", ackHeight: 0, ackCount: 0,
     };
     chain = { datasets: [], licenses: [onChain], reports: [] };
+    const dup = await issue(partner, "Courier Co again");
+    assert.equal(dup.status, 409, "the wallet already holds an active license");
+    assert.match(((await dup.json()) as any).error, /already holds license 0/);
     assert.equal((await fetch(`${copyUrl}?nonce=${nonce}`)).status, 425, "request not on-chain yet");
     onChain.copyHash = sha256Hex("someone else's request");
     onChain.ackHeight = 4;
@@ -198,6 +208,10 @@ test("API: register, license, copy, match and scan the paste feed", async () => 
     assert.equal(scan.evidence[0].match.label, "Courier Co");
     assert.equal(scan.draft.licenseId, 0);
     assert.equal(scan.inboxHits.length, 0);
+
+    // once revoked, the wallet can get a new license
+    chain = { datasets: [], licenses: [{ ...onChain, status: "revoked" }], reports: [] };
+    assert.equal((await issue(partner, "Courier Co renewed")).status, 200);
   } finally {
     server.close();
   }

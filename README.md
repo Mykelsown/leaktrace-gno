@@ -105,6 +105,7 @@ What the realm enforces by itself, with no trust in my service:
 What depends on the owner's off-chain tooling (the AI service):
 
 - Making the canaries and the partner copies, and keeping the salts secret until a report is filed.
+- One license per wallet per dataset. The AI service and the web app refuse a second license to a wallet that already holds an active one for that dataset (revoke it first). The deployed realm does not check this, so someone calling `IssueLicense` directly could still do it.
 - Keeping each partner's copy away from the owner. The web app and the API only release a copy to the partner wallet, but the owner runs the AI service and its vault, so an owner determined to frame a partner could still read the vault directly. What protects the partner is on-chain: the commitment to the canaries was fixed when the license was issued, and the partner's signature binds their receipt to one copy hash.
 - Matching a leaked file. The realm checks that the revealed canaries belong to that license; it does not see the leaked file, so the evidence hash and the matched count are the owner's claim, and the partner's signed receipt and right of reply are the counterweight.
 

@@ -26,6 +26,25 @@ export function createApp(vault = new Vault(), opts: { chainState?: () => Promis
   const cfg = chainConfig();
   const readState = opts.chainState ?? (() => fetchState(cfg));
 
+  // One license per wallet per dataset. The live realm doesn't enforce this,
+  // so the service refuses to make a second copy while the wallet holds an
+  // active license (on-chain, or prepared here and not yet on-chain).
+  // Revoking the old license frees the wallet for a new one.
+  async function assertNoLicense(d: VaultDataset, partner: string) {
+    const state = await stateOrNull();
+    const onChain = d.chainDatasetId === null ? undefined
+      : state?.licenses.find((x) => x.datasetId === d.chainDatasetId && x.partner === partner && x.status === "active");
+    if (onChain) {
+      throw httpError(409, `this wallet already holds license ${onChain.id} ("${onChain.label}") for this dataset; revoke it first to issue a new one`);
+    }
+    const mine = vault.licenses(d.id).filter((l) => l.partner === partner);
+    const pending = mine.find((l) => l.chainLicenseId === null);
+    if (pending) {
+      throw httpError(409, `a license for this wallet ("${pending.label}") is prepared but not on-chain yet; put that one on-chain instead`);
+    }
+    if (mine.length && !state) throw httpError(503, "could not read the chain to check this wallet's licenses; try again");
+  }
+
   async function stateOrNull(): Promise<ChainState | null> {
     try {
       return await readState();
@@ -141,6 +160,7 @@ export function createApp(vault = new Vault(), opts: { chainState?: () => Promis
       const count = Math.min(16, Math.max(2, Number(body.canaries ?? 5) || 5));
       if (!/^g1[0-9a-z]{38}$/.test(partner)) throw httpError(400, "partner must be a g1... address");
       if (!label || label.length > 80) throw httpError(400, "label must be 1 to 80 characters");
+      await assertNoLicense(d, partner);
 
       const master = parseCsv(vault.readFile(d.file));
       const salt = newSalt();
