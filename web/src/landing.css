@@ -344,7 +344,7 @@
 .lp-counts > div {
   display: flex;
   align-items: baseline;
-  justify-content: space-between;
+  gap: 18px;
   padding: 18px 0;
   border-bottom: 1px solid var(--rule);
 }
@@ -357,6 +357,8 @@
 }
 .lp-counts dd {
   margin: 0;
+  order: -1;
+  min-width: 1.4ch;
   font: 900 64px / 0.9 var(--display);
   color: var(--paper);
 }

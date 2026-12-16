@@ -97,29 +97,25 @@ function Evidence() {
   const report = state?.reports.filter((r) => r.verified).sort((a, b) => b.confidence - a.confidence)[0];
   const lic = report ? state?.licenses[report.licenseId] : undefined;
   const ds = report ? state?.datasets[report.datasetId] : undefined;
-  const n = (v?: unknown[]) => (v ? String(v.length).padStart(2, "0") : "--");
+  const count = (v: unknown[] | undefined, one: string, many: string) => (
+    <>
+      <dt>{v && v.length === 1 ? one : many}</dt>
+      <dd>{v ? v.length : "--"}</dd>
+    </>
+  );
 
   return (
     <section className="lp-section lp-evidence" id="evidence">
       <div className="lp-label">Exhibit C · Read live from the realm</div>
       <h2>Not a mockup. These are on-chain records.</h2>
       <p className="lp-lede">
-        The numbers and the report below are fetched from {NET} as this page loads. Nothing here is stored by us.
+        The totals and the report below are fetched from {NET} as this page loads. Nothing here is stored by us.
       </p>
       <div className="lp-evidence-grid">
-        <dl className="lp-counts">
-          <div>
-            <dt>Datasets filed</dt>
-            <dd>{n(state?.datasets)}</dd>
-          </div>
-          <div>
-            <dt>Licenses issued</dt>
-            <dd>{n(state?.licenses)}</dd>
-          </div>
-          <div className="is-alert">
-            <dt>Leaks traced</dt>
-            <dd>{n(state?.reports)}</dd>
-          </div>
+        <dl className="lp-counts" aria-label="Totals on the realm">
+          <div>{count(state?.datasets, "dataset registered", "datasets registered")}</div>
+          <div>{count(state?.licenses, "license issued", "licenses issued")}</div>
+          <div className="is-alert">{count(state?.reports, "leak traced and proven", "leaks traced and proven")}</div>
         </dl>
         <article className="lp-report">
           {failed ? (
