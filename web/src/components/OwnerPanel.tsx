@@ -209,7 +209,7 @@ function RegisterSheet() {
                           {leaked > 0 && <Stamp tone="bad">Leaked</Stamp>}
                         </div>
                         <div className="entry-sub">
-                          {plural(l.canaryCount, "canary")} hidden ·{" "}
+                          {plural(l.canaryCount, "canary")} hidden{l.canaryAuthor === "claude" ? ", written by Claude" : ""} ·{" "}
                           {c?.ackHeight ? `receipt signed at BLK ${c.ackHeight}` : "no receipt yet"}
                           {wrongCopy && <span className="warn-text"> · signed for a different file</span>}
                         </div>

@@ -5,12 +5,16 @@
 //   - column mapping: the original schema (column names and kinds, no values)
 //     and the header plus a few rows of the LEAKED file, which is already public
 //   - search summaries and report drafts: hit metadata and on-chain facts
-// Real customer rows and canary values are never sent.
+//   - canary design: column names, kinds, value shapes (letters and digits
+//     masked: "Egusi soup" -> "Aaaaa aaaa"), number and date ranges, and the
+//     values of low-cardinality columns (e.g. a state or category list).
+//     Real rows are sent only if the owner opts in with CANARY_STYLE_ROWS.
+// Canary values written by Claude stay in the vault; they are not sent back.
 
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import type { ColumnMapper, ColumnMapping } from "./matcher.js";
-import type { ColumnProfile } from "./canary.js";
+import { KEY_KINDS, type ColumnProfile } from "./canary.js";
 import type { Table } from "./csv.js";
 
 export const MODEL = process.env.LEAKTRACE_MODEL || "claude-opus-5-5";
@@ -105,4 +109,105 @@ export async function summarizeWithClaude(context: string, instruction: string):
     SummarySchema,
   );
   return out.summary.trim();
+}
+
+// Canary design ---------------------------------------------------------------
+
+// "Egusi soup" -> "Aaaaa aaaa", "LA-00412" -> "AA-99999": the shape of a value
+// without the value.
+export function shapeOf(v: string): string {
+  return v.replace(/\p{Lu}/gu, "A").replace(/\p{Ll}/gu, "a").replace(/\d/g, "9").slice(0, 60);
+}
+
+function describeColumns(t: Table, profile: ColumnProfile[]): string {
+  return profile
+    .map((p) => {
+      const ci = t.header.indexOf(p.name);
+      const vals = t.rows.map((r) => (r[ci] ?? "").trim()).filter(Boolean);
+      const bits = [`kind ${p.kind}`, `${Math.round((p.distinct ?? 0) * 100)}% distinct`];
+      // listed values only for real categories (few distinct values); for
+      // everything else, shapes only
+      if (p.categories.length && p.categories.length <= 12 && (p.distinct ?? 1) <= 0.5) bits.push(`values: ${p.categories.map((c) => JSON.stringify(c)).join(", ")}`);
+      else bits.push(`shapes: ${[...new Set(vals.map(shapeOf))].slice(0, 5).map((s) => JSON.stringify(s)).join(", ")}`);
+      if (p.kind === "number" && p.min !== undefined) bits.push(`range ${p.min} to ${p.max}, ${p.decimals ?? 0} decimals`);
+      if (p.kind === "date" && p.minDate !== undefined)
+        bits.push(`from ${new Date(p.minDate).toISOString().slice(0, 10)} to ${new Date(p.maxDate!).toISOString().slice(0, 10)}`);
+      if (p.kind === "id" && p.idPrefix !== undefined) bits.push(`format ${p.idPrefix}${"9".repeat(p.idDigits ?? 6)}`);
+      if (p.kind === "email" && p.emailDomain) bits.push(`domain ${p.emailDomain}`);
+      return `- ${p.name}: ${bits.join("; ")}`;
+    })
+    .join("\n");
+}
+
+function styleRows(t: Table): string {
+  const n = Math.min(10, Math.max(0, Number(process.env.CANARY_STYLE_ROWS ?? 0) || 0));
+  if (!n) return "";
+  const rows = [t.header, ...t.rows.slice(0, n)].map((r) => r.join(" | ")).join("\n");
+  return `\n\nExample rows, shared by the owner for style only. Do not copy any value from them:\n${rows}`;
+}
+
+const DesignSchema = z.object({
+  dataset: z.string(),
+  columns: z.array(z.object({ name: z.string(), style: z.string(), fingerprint: z.boolean() })),
+});
+
+// Runs once when a dataset is filed. Claude reads the schema and value
+// shapes, writes a style note per column, and picks the fingerprint columns:
+// the ones where an invented value would be unique and still look real.
+export async function designCanariesWithClaude(datasetName: string, t: Table, profile: ColumnProfile[]): Promise<ColumnProfile[]> {
+  const out = await askJson(
+    "You design canary records: fake rows planted in a copy of a dataset so a leaked copy can be traced. " +
+      "A canary must be indistinguishable from the real rows, or a leaker will spot and delete it. " +
+      "For each column write a short style note a writer could follow to invent a convincing new value " +
+      "(language, region, naming habits, casing, length, units, typical patterns). " +
+      "Then choose the fingerprint columns: columns where each row has its own value, so an invented value is unique " +
+      "and a match on it proves the copy. Good fingerprints: ids, emails, phone numbers, personal names, titles, " +
+      "product or dish names, addresses, free-text descriptions. Never pick category columns (few distinct values), " +
+      "numbers, dates, or yes/no flags. Pick at least one column whenever any column qualifies.",
+    `Dataset name: ${datasetName}\nRows: ${t.rows.length}\nColumns:\n${describeColumns(t, profile)}${styleRows(t)}`,
+    DesignSchema,
+  );
+  const byName = new Map(out.columns.map((c) => [c.name, c]));
+  // Extra fingerprint columns are only needed when the data has no id, email
+  // or phone. Datasets that have one keep the usual fingerprint.
+  const hasStrongKey = profile.some((p) => p.kind === "id" || p.kind === "email" || p.kind === "phone");
+  return profile.map((p) => {
+    const c = byName.get(p.name);
+    if (!c) return p;
+    const next: ColumnProfile = { ...p, note: c.style.slice(0, 300) };
+    // Claude may add fingerprint columns, but only text-like, mostly-distinct
+    // ones. The usual id/name/email/phone columns always stay fingerprints.
+    const eligible = (p.kind === "text" || p.kind === "city") && (p.distinct ?? 0) >= 0.6;
+    if (c.fingerprint && eligible && !hasStrongKey) next.key = true;
+    return next;
+  });
+}
+
+const RowsSchema = z.object({
+  rows: z.array(z.object({ cells: z.array(z.object({ column: z.string(), value: z.string() })) })),
+});
+
+// Runs once per license: Claude writes candidate canary rows in the dataset's
+// style. The caller checks every row (acceptCanaryRows) before using it.
+export async function writeCanaryRowsWithClaude(
+  datasetName: string,
+  t: Table,
+  profile: ColumnProfile[],
+  count: number,
+): Promise<Record<string, string>[]> {
+  const notes = profile
+    .map((p) => `- ${p.name}${KEY_KINDS.includes(p.kind) || p.key ? " (fingerprint: must be new and unique)" : ""}: ${p.note ?? p.kind}`)
+    .join("\n");
+  const out = await askJson(
+    "You write canary records: fake rows that will be hidden among a dataset's real rows. " +
+      "Each row must look exactly like a real row of this dataset, follow every column's style note and format, " +
+      "and be internally consistent (an email should fit the person's name, a city should fit its state, and so on). " +
+      "Fingerprint values must be newly invented: never a famous or real well-known entry, never reused across rows. " +
+      "Values for the other columns should be typical for the dataset; reusing listed category values is fine. " +
+      "Do not make the rows stand out: no jokes, no placeholder text, no 'test' or 'example' wording unless the column's own values use it.",
+    `Dataset: ${datasetName}\nColumns and formats:\n${describeColumns(t, profile)}\n\nStyle notes:\n${notes}${styleRows(t)}\n\n` +
+      `Write ${count} rows. Use these exact column names: ${JSON.stringify(t.header)}`,
+    RowsSchema,
+  );
+  return out.rows.map((r) => Object.fromEntries(r.cells.map((c) => [c.column, c.value])));
 }

@@ -4,7 +4,7 @@
 
 import { detectKind, normalize, type FieldKind } from "./normalize.js";
 import type { Table } from "./csv.js";
-import type { ColumnProfile, Canary } from "./canary.js";
+import { isKey, isCustomKey, type ColumnProfile, type Canary } from "./canary.js";
 
 export type ColumnMapping = Record<string, string | null>; // leaked column -> original column
 
@@ -46,8 +46,10 @@ export type MatchResult = {
   licenses: LicenseMatch[];
 };
 
-const KEY_KINDS: FieldKind[] = ["email", "phone", "id", "name"];
 const WEIGHT: Partial<Record<FieldKind, number>> = { email: 1, phone: 0.9, id: 0.8, name: 0.5 };
+// An invented fingerprint value in a custom column (a made-up dish name, a
+// product title) is as specific as an id.
+const CUSTOM_WEIGHT = 0.8;
 
 // A header row is "real" unless its cells look like data (emails, phones,
 // long numbers). Leakers often strip headers.
@@ -130,13 +132,16 @@ export async function matchLeak(
   }
 
   const kindOf = new Map(original.map((p) => [p.name, p.kind]));
+  const keyCols = new Set(original.filter(isKey).map((p) => p.name));
+  const custom = new Set(original.filter(isCustomKey).map((p) => p.name));
+  const weight = (col: string) => (custom.has(col) ? CUSTOM_WEIGHT : (WEIGHT[kindOf.get(col)!] ?? 0));
   // index: original column -> normalised value -> leaked row numbers
   const index = new Map<string, Map<string, number[]>>();
   leaked.header.forEach((h, ci) => {
     const orig = mapping[h];
     if (!orig) return;
     const kind = kindOf.get(orig);
-    if (!kind || !KEY_KINDS.includes(kind)) return;
+    if (!kind || !keyCols.has(orig) || custom.has(orig)) return;
     const m = index.get(orig) ?? new Map<string, number[]>();
     leaked.rows.forEach((r, ri) => {
       const v = normalize(kind, r[ci] ?? "");
@@ -148,13 +153,26 @@ export async function matchLeak(
     index.set(orig, m);
   });
 
+  // Custom fingerprint columns are free text, so their column is the hardest
+  // to map. Look for their values in every cell instead.
+  if (custom.size) {
+    const anywhere = new Map<string, number[]>();
+    leaked.rows.forEach((r, ri) =>
+      r.forEach((cell) => {
+        const v = normalize("text", cell ?? "");
+        if (v) anywhere.set(v, [...(anywhere.get(v) ?? []), ri]);
+      }),
+    );
+    for (const col of custom) index.set(col, anywhere);
+  }
+
   const results: LicenseMatch[] = licenses.map((lic) => {
     const hits: CanaryHit[] = [];
     for (const c of lic.canaries) {
       // which leaked rows share key fields with this canary?
       const perRow = new Map<number, string[]>();
       for (const [col, byValue] of index) {
-        const kind = kindOf.get(col)!;
+        const kind = custom.has(col) ? "text" : kindOf.get(col)!;
         const v = normalize(kind, c.values[col] ?? "");
         for (const ri of byValue.get(v) ?? []) {
           perRow.set(ri, [...(perRow.get(ri) ?? []), col]);
@@ -162,10 +180,9 @@ export async function matchLeak(
       }
       let best: CanaryHit | null = null;
       for (const [ri, cols] of perRow) {
-        const kinds = cols.map((col) => kindOf.get(col)!);
-        const strong = kinds.some((k) => k === "email" || k === "phone" || k === "id");
-        if (!strong && kinds.length < 2) continue; // a name alone is not enough
-        const strength = Math.min(1, kinds.reduce((s, k) => s + (WEIGHT[k] ?? 0), 0));
+        const strong = cols.some((col) => custom.has(col) || ["email", "phone", "id"].includes(kindOf.get(col)!));
+        if (!strong && cols.length < 2) continue; // a name alone is not enough
+        const strength = Math.min(1, cols.reduce((s, col) => s + weight(col), 0));
         if (!best || strength > best.strength) best = { digest: c.digest, row: ri + 1, fields: cols, strength };
       }
       if (best) hits.push(best);

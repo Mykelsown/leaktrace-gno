@@ -14,6 +14,7 @@ import { matchLeak, type ColumnMapper, type LicenseMatch } from "./matcher.js";
 import { aiMode, planSearchesWithClaude, summarizeWithClaude } from "./llm.js";
 import type { Vault, VaultDataset } from "./vault.js";
 import { normalize } from "./normalize.js";
+import { isCustomKey } from "./canary.js";
 
 export type SourceStatus = { source: string; status: "checked" | "skipped" | "error"; detail: string; queries: number };
 
@@ -116,7 +117,7 @@ export function canaryTerms(vault: Vault, ds: VaultDataset): { term: string; lic
   for (const lic of vault.licenses(ds.id)) {
     for (const c of lic.canaries) {
       for (const p of ds.profile) {
-        if (p.kind === "email" || p.kind === "phone" || p.kind === "id") {
+        if (p.kind === "email" || p.kind === "phone" || p.kind === "id" || isCustomKey(p)) {
           const v = c.values[p.name];
           if (v) out.push({ term: v, licenseId: lic.id });
         }

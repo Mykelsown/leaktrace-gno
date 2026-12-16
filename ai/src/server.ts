@@ -5,11 +5,11 @@
 
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { join } from "node:path";
-import { parseCsv, toCsv } from "./csv.js";
+import { parseCsv, toCsv, type Table } from "./csv.js";
 import { sha256Hex, newSalt, computeCommitment } from "./hash.js";
-import { profileTable, generateCanaries, buildPartnerCopy } from "./canary.js";
+import { profileTable, generateCanaries, buildPartnerCopy, acceptCanaryRows, type Canary } from "./canary.js";
 import { matchLeak, heuristicMapper, type ColumnMapper } from "./matcher.js";
-import { aiMode, claudeMapper, MODEL } from "./llm.js";
+import { aiMode, claudeMapper, MODEL, designCanariesWithClaude, writeCanaryRowsWithClaude } from "./llm.js";
 import { chainConfig, fetchState, type ChainState } from "./gno.js";
 import { Vault, type VaultDataset, type VaultLicense } from "./vault.js";
 import { scanInternet, githubSource, pasteFeedSource, webSource } from "./search.js";
@@ -32,6 +32,30 @@ export function createApp(vault = new Vault()) {
     }
   }
 
+  // Claude writes the canaries in the dataset's own style; every row is
+  // checked before use. The built-in generator covers outages and datasets
+  // filed without Claude.
+  async function makeCanaries(d: VaultDataset, master: Table, count: number, salt: string, avoid: Set<string>) {
+    if (aiMode() === "claude") {
+      try {
+        const rows = await writeCanaryRowsWithClaude(d.name, master, d.profile, count * 2);
+        const { canaries, rejected } = acceptCanaryRows(master, d.profile, rows, { count, canaryDomain: CANARY_DOMAIN, avoid });
+        if (rejected) console.warn(`canaries: dropped ${rejected} of Claude's rows that failed the checks`);
+        if (canaries.length >= count) return { canaries, author: "claude" as const };
+        console.warn(`canaries: only ${canaries.length} of ${count} rows from Claude passed the checks; using the built-in generator`);
+        for (const c of canaries) avoid.delete(c.digest);
+      } catch (err) {
+        console.warn("canary writing with Claude failed, using the built-in generator:", (err as Error).message);
+      }
+    }
+    try {
+      const canaries: Canary[] = generateCanaries(master, { count, seed: salt, canaryDomain: CANARY_DOMAIN, avoid, profile: d.profile });
+      return { canaries, author: "rules" as const };
+    } catch (err) {
+      throw httpError(503, (err as Error).message);
+    }
+  }
+
   const publicDataset = (d: VaultDataset) => ({
     ...d,
     licenses: vault.licenses(d.id).map(publicLicense),
@@ -45,6 +69,7 @@ export function createApp(vault = new Vault()) {
     commitment: l.commitment,
     copyHash: l.copyHash,
     canaryCount: l.canaries.length,
+    canaryAuthor: l.canaryAuthor ?? "rules",
     createdAt: l.createdAt,
   });
 
@@ -64,6 +89,16 @@ export function createApp(vault = new Vault()) {
       const t = parseCsv(csv);
       if (t.header.length < 2 || t.rows.length < 1) throw httpError(400, "csv needs a header and at least one row");
       const id = vault.newId();
+      let profile = profileTable(t, CANARY_DOMAIN);
+      let canaryDesign: "claude" | "rules" = "rules";
+      if (aiMode() === "claude") {
+        try {
+          profile = await designCanariesWithClaude(name, t, profile);
+          canaryDesign = "claude";
+        } catch (err) {
+          console.warn("canary design with Claude failed, using the built-in profile:", (err as Error).message);
+        }
+      }
       const d: VaultDataset = {
         id,
         chainDatasetId: null,
@@ -71,7 +106,8 @@ export function createApp(vault = new Vault()) {
         dataHash: sha256Hex(csv),
         rows: t.rows.length,
         file: vault.writeFile(`${id}-master.csv`, csv),
-        profile: profileTable(t, CANARY_DOMAIN),
+        profile,
+        canaryDesign,
         createdAt: new Date().toISOString(),
       };
       vault.addDataset(d);
@@ -105,7 +141,7 @@ export function createApp(vault = new Vault()) {
       const master = parseCsv(vault.readFile(d.file));
       const salt = newSalt();
       const avoid = new Set(vault.licenses().flatMap((l) => l.digests));
-      const canaries = generateCanaries(master, { count, seed: salt, canaryDomain: CANARY_DOMAIN, avoid });
+      const { canaries, author } = await makeCanaries(d, master, count, salt, avoid);
       const digests = canaries.map((c) => c.digest);
       const copy = toCsv(buildPartnerCopy(master, canaries, salt));
       const lid = vault.newId();
@@ -117,6 +153,7 @@ export function createApp(vault = new Vault()) {
         label,
         salt,
         canaries,
+        canaryAuthor: author,
         digests,
         commitment: computeCommitment(salt, digests),
         copyHash: sha256Hex(copy),

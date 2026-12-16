@@ -53,7 +53,7 @@ export async function chainState(): Promise<ChainState> {
 
 export type VaultLicense = {
   id: string; datasetId: string; chainLicenseId: number | null; partner: string; label: string;
-  commitment: string; copyHash: string; canaryCount: number; createdAt: string;
+  commitment: string; copyHash: string; canaryCount: number; canaryAuthor?: "claude" | "rules"; createdAt: string;
 };
 export type VaultDataset = {
   id: string; chainDatasetId: number | null; name: string; dataHash: string; rows: number; createdAt: string;

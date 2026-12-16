@@ -16,6 +16,7 @@ export type VaultLicense = {
   label: string;
   salt: string;
   canaries: Canary[];
+  canaryAuthor?: "claude" | "rules";
   digests: string[];
   commitment: string;
   copyHash: string;
@@ -31,6 +32,7 @@ export type VaultDataset = {
   rows: number;
   file: string;
   profile: ColumnProfile[];
+  canaryDesign?: "claude" | "rules";
   createdAt: string;
 };
 

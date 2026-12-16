@@ -10,7 +10,7 @@ import type { AddressInfo } from "node:net";
 import { parseCsv, toCsv, type Table } from "../src/csv.js";
 import { computeCommitment, sha256Hex } from "../src/hash.js";
 import { normPhone, normName } from "../src/normalize.js";
-import { generateCanaries, buildPartnerCopy, profileTable } from "../src/canary.js";
+import { generateCanaries, buildPartnerCopy, profileTable, acceptCanaryRows, canaryDigest } from "../src/canary.js";
 import { matchLeak } from "../src/matcher.js";
 import { parseQevalResult } from "../src/gno.js";
 import { Vault } from "../src/vault.js";
@@ -168,5 +168,74 @@ test("API: register, license, copy, match and scan the paste feed", async () => 
     assert.equal(scan.inboxHits.length, 0);
   } finally {
     server.close();
+  }
+});
+
+// Canaries for data without ids, emails or phones ------------------------------
+
+const recipes = [
+  "dish,cuisine,main_ingredient,spice,cook_minutes,serves",
+  "Ofada stew,Yoruba,palm oil,iru,90,6",
+  "Egusi soup,Igbo,melon seed,uziza,60,8",
+  "Banga soup,Urhobo,palm fruit,banga spice,75,6",
+  "Miyan kuka,Hausa,baobab leaf,daddawa,45,4",
+  "Afang soup,Efik,afang leaf,uyayak,70,8",
+  "Edikang ikong,Efik,waterleaf,crayfish,65,8",
+].join("\n");
+
+function recipeProfile() {
+  const t = parseCsv(recipes);
+  // what designCanariesWithClaude returns for this table: dish is the fingerprint
+  const profile = profileTable(t).map((p) => (p.name === "dish" ? { ...p, key: true, note: "Nigerian soup or stew name" } : p));
+  return { t, profile };
+}
+
+test("the built-in generator refuses data it cannot fingerprint", () => {
+  assert.throws(() => generateCanaries(parseCsv(recipes), { count: 3, seed: "x" }), /no id, email or phone/);
+  const { t, profile } = recipeProfile();
+  assert.throws(() => generateCanaries(t, { count: 3, seed: "x", profile }), /written by Claude/);
+});
+
+test("model-written canary rows are checked before use", () => {
+  const { t, profile } = recipeProfile();
+  const rows = [
+    { dish: "Egusi soup", cuisine: "Igbo", main_ingredient: "melon seed", spice: "uziza", cook_minutes: "60", serves: "8" }, // real dish
+    { dish: "Ukodo with uda", cuisine: "Urhobo", main_ingredient: "yam", spice: "uda", cook_minutes: "80", serves: "6" },
+    { dish: "ukodo  with UDA", cuisine: "Urhobo", main_ingredient: "yam", spice: "uda", cook_minutes: "80", serves: "6" }, // duplicate
+    { dish: "Atama pepper broth", cuisine: "Efik", main_ingredient: "atama leaf", spice: "uyayak", cook_minutes: "999", serves: "4" }, // out of range
+    { dish: "Atama pepper broth", cuisine: "Efik", main_ingredient: "atama leaf", spice: "uyayak", cook_minutes: "55", serves: "4" },
+    { dish: "", cuisine: "Hausa", main_ingredient: "okra", spice: "daddawa", cook_minutes: "40", serves: "4" }, // blank fingerprint
+  ];
+  const { canaries, rejected } = acceptCanaryRows(t, profile, rows, { count: 5 });
+  assert.deepEqual(canaries.map((c) => c.values.dish), ["Ukodo with uda", "Atama pepper broth"]);
+  assert.equal(rejected, 4);
+  assert.equal(new Set(canaries.map((c) => c.digest)).size, 2);
+});
+
+test("the matcher finds invented fingerprints after the columns are renamed", async () => {
+  const { t, profile } = recipeProfile();
+  const make = (dish: string) => ({ dish, cuisine: "Efik", main_ingredient: "atama leaf", spice: "uyayak", cook_minutes: "55", serves: "4" });
+  const a = acceptCanaryRows(t, profile, [make("Atama pepper broth"), make("Smoked Ekpang nkukwo")], { count: 2 }).canaries;
+  const b = acceptCanaryRows(t, profile, [make("Ofe owerri with ugu"), make("Gbegiri with ewedu")], { count: 2 }).canaries;
+  const copy = buildPartnerCopy(t, a, "chef-a");
+  const leaked: Table = {
+    header: ["Meal", "Region", "Base", "Seasoning", "Minutes", "Portions"],
+    rows: copy.rows.map((r) => [r[0].toUpperCase(), ...r.slice(1)]),
+  };
+  const res = await matchLeak(leaked, profile, [
+    { licenseId: 0, label: "Restaurant A", canaries: a },
+    { licenseId: 1, label: "Restaurant B", canaries: b },
+  ]);
+  assert.equal(res.best?.label, "Restaurant A");
+  assert.equal(res.best?.matched, 2);
+  assert.equal(res.best!.confidence, 85); // 1 - 0.3^(2 x 0.8)
+  assert.equal(res.licenses.find((l) => l.label === "Restaurant B")?.matched, 0);
+});
+
+test("fingerprints of existing licenses are unchanged", () => {
+  const seed = JSON.parse(readFileSync(join(here, "../seed/vault.json"), "utf8"));
+  for (const l of seed.licenses) {
+    const ds = seed.datasets.find((d: { id: string }) => d.id === l.datasetId);
+    assert.deepEqual(l.canaries.map((c: { values: Record<string, string> }) => canaryDigest(ds.profile, c.values)), l.digests);
   }
 });

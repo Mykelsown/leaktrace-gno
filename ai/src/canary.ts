@@ -22,7 +22,19 @@ export type ColumnProfile = {
   dateStyle?: "date" | "datetime";
   minDate?: number;
   maxDate?: number;
+  // Fingerprint column outside the usual id/name/email/phone, e.g. a dish
+  // name in a recipe table. Canary values in it are invented and unique.
+  key?: boolean;
+  // Style guide for this column, written by Claude when the dataset is filed.
+  note?: string;
+  distinct?: number; // share of rows with a distinct value, 0..1
 };
+
+// Columns whose values identify a row. A canary's digest and the matcher use
+// only these.
+export const KEY_KINDS: FieldKind[] = ["id", "name", "email", "phone"];
+export const isKey = (p: ColumnProfile) => p.key === true || KEY_KINDS.includes(p.kind);
+export const isCustomKey = (p: ColumnProfile) => p.key === true && !KEY_KINDS.includes(p.kind);
 
 export type Canary = {
   values: Record<string, string>; // column name -> value as written in the copy
@@ -47,6 +59,7 @@ export function profileTable(t: Table, canaryDomain?: string): ColumnProfile[] {
     const kind = detectKind(name, vals);
     const p: ColumnProfile = { name, kind, categories: [] };
     const distinct = [...new Set(vals)];
+    p.distinct = vals.length ? Math.round((distinct.length / vals.length) * 100) / 100 : 0;
     if (kind === "id") {
       const m = vals[0]?.match(/^([A-Za-z]+-?)(\d+)$/);
       p.idPrefix = m?.[1] ?? "";
@@ -91,9 +104,18 @@ function rng(seed: string) {
 
 export function generateCanaries(
   t: Table,
-  opts: { count: number; seed: string; canaryDomain?: string; avoid?: Set<string> },
+  opts: { count: number; seed: string; canaryDomain?: string; avoid?: Set<string>; profile?: ColumnProfile[] },
 ): Canary[] {
-  const profile = profileTable(t, opts.canaryDomain);
+  const profile = opts.profile ?? profileTable(t, opts.canaryDomain);
+  if (profile.some(isCustomKey)) {
+    throw new Error("this dataset's canaries are written by Claude, and Claude could not be reached; try again");
+  }
+  if (!profile.some((p) => KEY_KINDS.includes(p.kind) && p.kind !== "name")) {
+    throw new Error(
+      "this dataset has no id, email or phone column, so the built-in generator cannot make unique canaries; " +
+        "Claude can (LEAKTRACE_AI=claude)",
+    );
+  }
   const rand = rng(opts.seed);
   const pick = <T,>(xs: T[]) => xs[Math.floor(rand() * xs.length)];
   const realNames = new Set(
@@ -181,12 +203,90 @@ function fakeValue(
 // phone), normalised so it survives reformatting. These digests go into the
 // license commitment.
 export function canaryDigest(profile: ColumnProfile[], values: Record<string, string>): string {
-  const keyKinds: FieldKind[] = ["id", "name", "email", "phone"];
   const parts = profile
-    .filter((p) => keyKinds.includes(p.kind))
+    .filter(isKey)
     .map((p) => `${p.kind}=${normalize(p.kind, values[p.name] ?? "")}`)
     .sort();
   return sha256Hex("leaktrace-canary-v1|" + parts.join("|"));
+}
+
+// Checks canary rows written by Claude and keeps only the ones that are safe
+// to plant: every column filled, formats that match the column, and
+// fingerprint values that collide with no real row, no other canary and no
+// earlier license. The model's rows are never trusted as they come.
+export function acceptCanaryRows(
+  t: Table,
+  profile: ColumnProfile[],
+  rows: Record<string, string>[],
+  opts: { count: number; canaryDomain?: string; avoid?: Set<string> },
+): { canaries: Canary[]; rejected: number } {
+  const keyCols = profile.filter(isKey);
+  if (!keyCols.length) throw new Error("no fingerprint columns to build canaries from");
+  const real = new Map<string, Set<string>>();
+  for (const p of keyCols) {
+    const ci = t.header.indexOf(p.name);
+    real.set(p.name, new Set(t.rows.map((r) => normalize(p.kind, r[ci] ?? "")).filter(Boolean)));
+  }
+  const avoid = opts.avoid ?? new Set<string>();
+  const seen = new Map<string, Set<string>>(keyCols.map((p) => [p.name, new Set<string>()]));
+  const out: Canary[] = [];
+  let rejected = 0;
+
+  for (const raw of rows) {
+    if (out.length >= opts.count) break;
+    const values: Record<string, string> = {};
+    let ok = true;
+    for (const p of profile) {
+      let v = String(raw[p.name] ?? "").trim().replace(/[\r\n]+/g, " ");
+      if (p.kind === "email" && opts.canaryDomain && v.includes("@")) v = v.split("@")[0] + "@" + opts.canaryDomain;
+      if (!fits(p, v)) {
+        ok = false;
+        break;
+      }
+      values[p.name] = v;
+    }
+    if (ok) {
+      for (const p of keyCols) {
+        const n = normalize(p.kind, values[p.name]);
+        // a fingerprint value must be new: not a real row's, not another canary's
+        if (!n || seen.get(p.name)!.has(n) || real.get(p.name)!.has(n)) ok = false;
+      }
+    }
+    const digest = ok ? canaryDigest(profile, values) : "";
+    if (!ok || avoid.has(digest)) {
+      rejected++;
+      continue;
+    }
+    for (const p of keyCols) seen.get(p.name)!.add(normalize(p.kind, values[p.name]));
+    avoid.add(digest);
+    out.push({ values, digest });
+  }
+  return { canaries: out, rejected };
+}
+
+function fits(p: ColumnProfile, v: string): boolean {
+  if (!v) return !isKey(p); // non-key cells may be blank, as in real data
+  switch (p.kind) {
+    case "email":
+      return /^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(v);
+    case "phone":
+      return /^\+?[\d\s()-]{7,18}$/.test(v);
+    case "id":
+      return p.idPrefix !== undefined && p.idDigits !== undefined
+        ? new RegExp(`^${p.idPrefix.replace(/[^\w-]/g, "")}\\d{${p.idDigits}}$`).test(v)
+        : v.length <= 40;
+    case "number": {
+      const n = Number(v.replace(/,/g, ""));
+      if (!Number.isFinite(n)) return false;
+      if (p.categories.length) return p.categories.includes(v);
+      const span = (p.max ?? n) - (p.min ?? n);
+      return n >= (p.min ?? n) - span * 0.1 && n <= (p.max ?? n) + span * 0.1;
+    }
+    case "date":
+      return Number.isFinite(Date.parse(v));
+    default:
+      return v.length <= 200;
+  }
 }
 
 // Builds a partner's copy: the real rows with the canaries mixed in at
