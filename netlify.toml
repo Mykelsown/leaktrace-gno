@@ -13,6 +13,14 @@
   VITE_GNO_PKGPATH = "gno.land/r/g1mnp6f8vyn2djjr4wnxp9q222v2rp54uy3t9dur/leaktrace"
   VITE_AI_URL = "https://leaktrace-ai-zryr.onrender.com"
 
+# Same-origin route to the AI service, for networks that cannot reach
+# Render's edge directly. The web app falls back to it on its own.
+[[redirects]]
+  from = "/ai-proxy/*"
+  to = "https://leaktrace-ai-zryr.onrender.com/:splat"
+  status = 200
+  force = true
+
 [[redirects]]
   from = "/*"
   to = "/index.html"

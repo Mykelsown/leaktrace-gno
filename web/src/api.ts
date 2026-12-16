@@ -83,17 +83,57 @@ export type ScanResult = {
 };
 export type Health = { ok: boolean; ai: string; model: string | null };
 
+// The AI service is reached directly when possible. Some networks cannot
+// reach Render's edge, so the site also proxies it at /ai-proxy (see
+// netlify.toml). Both are tried; whichever answers /api/health first is used.
+// The proxy has a 26 second limit, so long sweeps work best directly.
+const PROXY = "/ai-proxy";
+let base: string | null = null;
+let probing: Promise<string> | null = null;
+
+function probe(): Promise<string> {
+  const candidates = [config.ai];
+  if (!/^(localhost|127\.0\.0\.1)$/.test(window.location.hostname)) candidates.push(PROXY);
+  return new Promise((resolve, reject) => {
+    let failed = 0;
+    for (const b of candidates) {
+      fetch(b + "/api/health", { signal: AbortSignal.timeout(90_000) })
+        .then((r) => (r.ok ? resolve(b) : Promise.reject()))
+        .catch(() => ++failed === candidates.length && reject(new Error("AI service is not answering")));
+    }
+  });
+}
+
+async function aiBase(): Promise<string> {
+  if (base) return base;
+  probing ??= probe().then(
+    (b) => ((base = b), (probing = null), b),
+    (e) => ((probing = null), Promise.reject(e)),
+  );
+  return probing;
+}
+
 export async function ai<T>(method: "GET" | "POST", path: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = { "content-type": "application/json" };
   if (config.aiToken) headers.authorization = `Bearer ${config.aiToken}`;
-  const res = await fetch(config.ai + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  const b = await aiBase();
+  let res: Response;
+  try {
+    res = await fetch(b + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  } catch (e) {
+    base = null; // network failure: probe again next time
+    throw e;
+  }
   const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(json.error || `AI service error ${res.status}`);
+  if (!res.ok) {
+    if (b === PROXY && res.status === 504) throw new Error("The AI service took too long through the proxy. Try again in a moment.");
+    throw new Error(json.error || `AI service error ${res.status}`);
+  }
   return json as T;
 }
 
 export function copyUrl(licenseId: string) {
-  return `${config.ai}/api/licenses/${licenseId}/copy.csv`;
+  return `${base ?? config.ai}/api/licenses/${licenseId}/copy.csv`;
 }
 
 export async function sha256File(file: Blob): Promise<string> {

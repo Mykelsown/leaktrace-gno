@@ -30,12 +30,14 @@ export function useStoreValue(): Store {
         (e) => setChainError((e as Error).message),
       ),
       ai<VaultDataset[]>("GET", "/api/datasets").then(setVault, () => setVault(null)),
+      // re-checked on every refresh, so a service that was asleep at page
+      // load shows as online once it wakes
+      ai<Health>("GET", "/api/health").then(setHealth, () => setHealth(null)),
     ]);
   }, []);
 
   useEffect(() => {
     refresh();
-    ai<Health>("GET", "/api/health").then(setHealth, () => setHealth(null));
     const t = setInterval(refresh, 10_000);
     return () => clearInterval(t);
   }, [refresh]);
