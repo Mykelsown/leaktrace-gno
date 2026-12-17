@@ -8,6 +8,16 @@ Companies send the same customer file to delivery firms, credit bureaus and AI v
 
 **Demo video (2 min):** [youtu.be/2wb78qkT15k](https://youtu.be/2wb78qkT15k). It shows the full flow on Gno.land mainnet: register a dataset, license partners, the partner signs for its copy, the leaked copy is traced back to Ridge Advisory, and the report is filed on-chain.
 
+## Why this matters
+
+- **Partner leaks are now about half of all breaches.** 48% of breaches in Verizon's 2026 report involved a third party, up from 30% a year earlier and 15% the year before ([Verizon](https://www.verizon.com/about/news/breach-industry-wide-dbir-finds)).
+- **They hit most of the people affected.** In Kroll's cases from June 2025 to June 2026, 69% of affected people were exposed through a third party ([Kroll](https://www.kroll.com/en/newsroom/7-out-of-10-individuals-hit-by-data-breaches-via-third-party)).
+- **They are costly and slow to find.** A breach costs $4.44M on average ($10.22M in the US) and takes 241 days to find and contain ([IBM](https://newsroom.ibm.com/2025-07-30-ibm-report-13-of-organizations-reported-breaches-of-ai-models-or-applications,-97-of-which-reported-lacking-proper-ai-access-controls)).
+- **The owner pays for the partner's leak.** Poland fined McDonald's Polska €4M over a leak at its processor, partly for not supervising that processor ([EDPB](https://www.edpb.europa.eu/news/national-news/2025/polish-sa-administrative-fine-eur-4-022-773-mcdonalds-polska-sp-z-oo-and_it)).
+- **The tracing method works, but the evidence is private.** In April 2026, Elections Alberta traced a leaked voter list to one party's copy using fake names planted in each copy ([Elections Alberta](https://www.elections.ab.ca/?p=16834), [Global News](https://globalnews.ca/news/11823997/alberta-elector-list-breach/)). The record of who got which copy sat in the agency's own files. LeakTrace puts that record, and the finding, on-chain where neither side can edit it.
+
+Sources, methods and caveats: [docs/the-problem.md](docs/the-problem.md).
+
 ## Evaluate it in 2 minutes
 
 No wallet needed for this part.

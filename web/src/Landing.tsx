@@ -227,6 +227,23 @@ export default function Landing() {
             </li>
           ))}
         </ul>
+        <dl className="lp-stats" aria-label="The problem in numbers">
+          <div>
+            <dt>48%</dt>
+            <dd>of breaches involved a third party, up from 30% a year earlier</dd>
+            <a href="https://www.verizon.com/about/news/breach-industry-wide-dbir-finds" target="_blank" rel="noreferrer">Verizon DBIR 2026</a>
+          </div>
+          <div>
+            <dt>69%</dt>
+            <dd>of people hit in Kroll's cases were exposed through a third party</dd>
+            <a href="https://www.kroll.com/en/newsroom/7-out-of-10-individuals-hit-by-data-breaches-via-third-party" target="_blank" rel="noreferrer">Kroll 2026</a>
+          </div>
+          <div>
+            <dt>$4.44M</dt>
+            <dd>average cost of a breach, and 241 days to find and contain it</dd>
+            <a href="https://newsroom.ibm.com/2025-07-30-ibm-report-13-of-organizations-reported-breaches-of-ai-models-or-applications,-97-of-which-reported-lacking-proper-ai-access-controls" target="_blank" rel="noreferrer">IBM 2025</a>
+          </div>
+        </dl>
       </section>
 
       <section className="lp-section" id="how">
