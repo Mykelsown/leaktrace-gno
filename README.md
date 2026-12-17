@@ -6,6 +6,8 @@ Share data with partners. If it leaks, prove who leaked it.
 
 Companies send the same customer file to delivery firms, credit bureaus and AI vendors. When that file shows up for sale online, every partner says "not us", and there is no way to prove otherwise. I built LeakTrace to settle that question with evidence nobody can delete.
 
+**Demo video (2 min):** [youtu.be/2wb78qkT15k](https://youtu.be/2wb78qkT15k). It shows the full flow on Gno.land mainnet: register a dataset, license partners, the partner signs for its copy, the leaked copy is traced back to Ridge Advisory, and the report is filed on-chain.
+
 ## Evaluate it in 2 minutes
 
 No wallet needed for this part.
