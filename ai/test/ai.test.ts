@@ -331,3 +331,22 @@ test("vault keeps on-chain ids per chain", () => {
     if (prev.seed === undefined) delete process.env.LEAKTRACE_SEED;
   }
 });
+
+test("daily AI limit: calls over the limit throw, so callers fall back", async () => {
+  const { useBudget } = await import("../src/llm.js");
+  const prev = process.env.LEAKTRACE_DAILY_LIMIT;
+  try {
+    delete process.env.LEAKTRACE_DAILY_LIMIT;
+    for (let i = 0; i < 50; i++) useBudget(10); // no limit set
+    process.env.LEAKTRACE_DAILY_LIMIT = "12";
+    // the counter carries over within the day, so measure from a fresh limit
+    let ok = 0;
+    for (let i = 0; i < 20; i++) {
+      try { useBudget(1); ok++; } catch (e) { assert.match((e as Error).message, /daily AI limit/); }
+    }
+    assert.ok(ok <= 12, `allowed ${ok} calls over a limit of 12`);
+    assert.throws(() => useBudget(10), /daily AI limit/);
+  } finally {
+    if (prev === undefined) delete process.env.LEAKTRACE_DAILY_LIMIT; else process.env.LEAKTRACE_DAILY_LIMIT = prev;
+  }
+});

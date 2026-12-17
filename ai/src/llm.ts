@@ -19,6 +19,24 @@ import type { Table } from "./csv.js";
 
 export const MODEL = process.env.LEAKTRACE_MODEL || "claude-opus-5-5";
 
+// Daily limit on Claude calls, so the API credit lasts through judging.
+// Over the limit, each caller falls back to its rules-based version.
+// LEAKTRACE_DAILY_LIMIT unset or 0 means no limit. The count resets at
+// midnight UTC and when the service restarts.
+let limitDay = "";
+let usedToday = 0;
+export function useBudget(units = 1): void {
+  const limit = Number(process.env.LEAKTRACE_DAILY_LIMIT || 0);
+  if (!limit) return;
+  const today = new Date().toISOString().slice(0, 10);
+  if (today !== limitDay) {
+    limitDay = today;
+    usedToday = 0;
+  }
+  if (usedToday + units > limit) throw new Error("daily AI limit reached");
+  usedToday += units;
+}
+
 let client: Anthropic | null = null;
 function claude(): Anthropic {
   client ??= new Anthropic();
@@ -33,6 +51,7 @@ export function aiMode(): "claude" | "mock" {
 // matches the schema, and server-side fallbacks so a refusal on the main
 // model is retried on a fallback model instead of failing the request.
 async function askJson<T extends z.ZodTypeAny>(system: string, user: string, schema: T): Promise<z.infer<T>> {
+  useBudget(1);
   const res = await claude().beta.messages.create({
     model: MODEL,
     max_tokens: 16000,

@@ -5,7 +5,7 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
-import { MODEL } from "./llm.js";
+import { MODEL, useBudget } from "./llm.js";
 import type { Candidate } from "./search.js";
 
 const PagesSchema = z.object({
@@ -13,6 +13,8 @@ const PagesSchema = z.object({
 });
 
 export async function webSearchWithClaude(queries: string[]): Promise<Candidate[]> {
+  // One scan counts as 10 calls against the daily limit.
+  useBudget(10);
   const client = new Anthropic();
   const messages: Anthropic.Beta.BetaMessageParam[] = [
     {
@@ -24,13 +26,14 @@ export async function webSearchWithClaude(queries: string[]): Promise<Candidate[
         "\n\nReport only pages whose content contains one of the terms exactly. If none do, return an empty list.",
     },
   ];
-  for (let turn = 0; turn < 4; turn++) {
+  // At most 2 turns of 3 searches each: 6 searches per scan.
+  for (let turn = 0; turn < 2; turn++) {
     const res = await client.beta.messages.create({
       model: MODEL,
       max_tokens: 16000,
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
-      tools: [{ type: "web_search_20260318", name: "web_search", max_uses: 10 }],
+      tools: [{ type: "web_search_20260318", name: "web_search", max_uses: 3 }],
       output_config: { effort: "low", format: { type: "json_schema", schema: z.toJSONSchema(PagesSchema) as Record<string, unknown> } },
       messages,
     });
